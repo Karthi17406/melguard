@@ -1,0 +1,43 @@
+.mg .deadlinePage {
+    display:grid; gap:14px; grid-template-columns:minmax(0,1fr);
+}
+.mg .deadlineHeading { display:flex; justify-content:space-between; gap:8px; align-items:center; flex-wrap:wrap; }
+.mg .deadlineHeading h2 { font-size:20px; margin-bottom:3px; }
+.mg .deadlinePage .OVERDUE { --signal:var(--danger); }
+.mg .deadlinePage .CRITICAL { --signal:var(--danger); }
+.mg .deadlinePage .APPROACHING { --signal:var(--warning); }
+.mg .deadlinePage :is(.ONTRACK,.COMPLETED) { --signal:var(--success); }
+.mg .deadlinePage .UNKNOWN { --signal:var(--muted); }
+.mg .deadlineCards { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:10px; }
+.mg .deadlineCards button { display:grid; text-align:left; justify-content:stretch; gap:6px; padding:14px; border-radius:9px; color:var(--muted); }
+.mg .deadlineCards strong { font-size:25px; line-height:1.15; color:var(--signal,var(--ink)); font-variant-numeric:tabular-nums; }
+.mg .deadlineCards button[aria-pressed=true] { border-color:var(--blue); background:color-mix(in srgb,var(--blue) 7%,var(--card)); }
+.mg .deadlineFilters { display:grid; grid-template-columns:2fr 1fr 1fr 1fr auto; gap:10px; align-items:end; margin:16px 0; }
+.mg .deadlineFilters label { display:grid; gap:4px; color:var(--muted); font-size:12px; font-weight:600; min-width:0; }
+.mg .deadlineFilters :is(input,select) { color:var(--ink); min-width:0; width:100%; height:36px; }
+.mg .deadlineQueue { min-width:0; }
+.mg .deadlineGrid { display:grid; grid-template-columns:1.3fr 1fr 1.12fr 1.22fr 1.1fr 1.06fr; gap:12px; padding:15px 10px; align-items:start; font-size:13px; font-variant-numeric:tabular-nums; }
+.mg .deadlineGrid > div { min-width:0; overflow-wrap:anywhere; }
+.mg .deadlineColumns { font-size:12px; font-weight:600; color:var(--muted); background:var(--bg); padding-block:9px; border-radius:5px; }
+.mg .deadlineQueue .deadlineRecord { margin:0; border-bottom:1px solid var(--border); }
+.mg .deadlineRecord:last-child { border:0; }
+.mg .deadlineRecord small { margin-top:4px; }
+.mg .deadlineRecord .demoTag { display:inline; font-size:11px; color:var(--muted); }
+.mg .deadlineGrid button { border:0; color:var(--blue); padding:0; margin-bottom:5px; gap:3px; }
+.mg .deadlineGrid button[aria-expanded=true] svg { transform:rotate(90deg); }
+.mg .deadlineBadge { display:inline-block; color:var(--signal); background:color-mix(in srgb,var(--signal) 10%,var(--card)); padding:4px 7px; border-radius:5px; font-size:11px; font-weight:700; }
+.mg .deadlineBadge.OVERDUE { color:var(--card); background:var(--danger); }
+.mg .deadlineEvidence { display:grid; grid-template-columns:1fr 1fr; gap:20px; padding:16px; margin-bottom:12px; background:var(--bg); border-left:3px solid var(--blue); border-radius:5px; font-size:13px; }
+.mg .deadlineEvidence :is(ul,p) { margin:6px 0; }
+.mg .deadlineEvidence ul { padding-inline-start:18px; }
+@container board (max-width: 960px) {
+    .mg .deadlineCards, .mg .deadlineGrid { grid-template-columns:repeat(3,minmax(0,1fr)); }
+    .mg .deadlineFilters { grid-template-columns:repeat(2,minmax(0,1fr)); }
+    .mg .deadlineColumns { display:none; }
+    .mg .deadlineGrid > div::before { display:block; content:attr(data-field); color:var(--muted); margin-bottom:5px; font-size:12px; }
+}
+@container board (max-width: 620px) {
+    .mg .deadlineCards, .mg .deadlineGrid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+    .mg .deadlineEvidence, .mg .deadlineFilters { grid-template-columns:minmax(0,1fr); }
+    .mg .deadlineGrid { padding-inline:0; }
+}

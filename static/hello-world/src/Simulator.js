@@ -1,0 +1,215 @@
+import { PlanLibrary, Comparison } from './PlanLibrary';
+import React, { useEffect, useState } from 'react';
+import { call } from './jira';
+import { date, Issue, Empty, DetailPanel } from './Operations';
+import { Badge } from './Intelligence';
+import { TimeGrid } from './Planner';
+
+const HOUR = 3600000;
+const inputTime = ms => ms == null ? '' : new Date(ms).toISOString().slice(0,16);
+const minutes = value => value == null ? 'Unknown' : Number(value.toFixed(2)) + ' min';
+const hours = value => value == null ? 'Unknown' : Number((value/60).toFixed(2)) + ' h';
+
+function Assumptions({ reserve, report, changes, setChanges, now }) {
+    const parts = new Map(report.repairs.flatMap(repair => repair.parts.map(part => [part.key,part])));
+    function value(key,field,fallback) {
+        const found = changes.find(item => item.key === key && item.field === field);
+        return found ? found.value : fallback;
+    }
+    function edit(key,field,input) {
+        setChanges(previous => {
+            const rest = previous.filter(item => item.key !== key || item.field !== field);
+            return input === '' ? rest : [...rest,{key,field,value:input}];
+        });
+    }
+    const time = (key,field,ms) => value(key,field,ms == null ? '' : new Date(ms).toISOString());
+    return <div className="assumptions">
+        {report.flight && <fieldset><legend>Flight · <Issue item={report.flight}/></legend>
+            <label>Departure · UTC<input type="datetime-local" value={time(report.flight.key,'departure',report.flight.departure).slice(0,16)}
+                onChange={e=>edit(report.flight.key,'departure',e.target.value && e.target.value+'Z')}/></label>
+            <label>Aircraft allocation<select value={value(report.flight.key,'replacement','')}
+                onChange={e=>edit(report.flight.key,'replacement',e.target.value)}>
+                <option value="">{report.aircraftId}</option>
+                {reserve && <option value={reserve.aircraftId}>{reserve.aircraftId} · conditional</option>}
+            </select></label>
+            {!reserve && <small>No eligible nominated reserve visible. Verify model, origin and rotation.</small>}
+        </fieldset>}
+        {[...parts.values()].map(part => {
+            const eta = time(part.key,'eta',part.eta);
+            const ms = eta ? Date.parse(eta) : null;
+            return <fieldset key={part.key}><legend>Part · <Issue item={part}/></legend>
+                <strong>{part.name || 'Name unavailable'}</strong>
+                <label>Arrival · UTC<input type="datetime-local" value={inputTime(ms)}
+                    onChange={e => edit(part.key,'eta',e.target.value && e.target.value+'Z')}/></label>
+                <div className="quick">{[-12,-6,-3,-1,1,3,6,12].map(n => <button key={n} disabled={ms == null}
+                    aria-label={part.key+' '+Math.abs(n)+' hours '+(n < 0 ? 'earlier' : 'later')}
+                    onClick={() => edit(part.key,'eta',new Date(ms+n*HOUR).toISOString())}>
+                    {n>0?'+':''}{n}h</button>)}</div>
+                {changes.some(c => c.key === part.key) && ms <= now && <small>Scenario assumes the part is available now. Repairs cannot start in the past.</small>}
+            </fieldset>;
+        })}
+        {report.repairs.map(repair => {
+            const duration = value(repair.key,'repairDuration',repair.duration ?? '');
+            const after = time(repair.key,'startAfter',repair.startAfter);
+            const adjust = e => edit(repair.key,'repairDuration',e.target.value === '' ? '' : Number(e.target.value));
+            return <fieldset key={repair.key}><legend>Repair · <Issue item={repair}/></legend>
+                <strong>{repair.summary}</strong>
+                <label>Duration (h)<input type="number" min="0" max="8760" step="any" value={duration} onChange={adjust}/></label>
+                <input aria-label={repair.key+' repair hours'} type="range" min="0" max={Math.max(24,Number(duration))} step="0.25"
+                    value={duration} disabled={duration === ''} onChange={adjust}/>
+                <label>Earliest start · UTC<input type="datetime-local" value={after.slice(0,16)}
+                    onChange={e => edit(repair.key,'startAfter',e.target.value && e.target.value+'Z')}/></label>
+                {['engineerAt','hangarAt'].map(field=><label key={field}>
+                    {field==='engineerAt'?'Engineer':'Hangar'} available · UTC
+                    <input type="datetime-local" value={time(repair.key,field,repair.resources?.[field]).slice(0,16)}
+                        onChange={e=>edit(repair.key,field,e.target.value && e.target.value+'Z')}/>
+                </label>)}
+            </fieldset>;
+        })}
+        {!report.repairs.length && <small>No confirmed active repairs. Check defect status in Jira.</small>}
+    </div>;
+}
+
+function Column({ title, report }) {
+    return <section className="panel scenarioColumn">
+        <h2>{title} <Badge level={report.severity}/></h2>
+        <p>{report.explanation}</p>
+        <dl>
+            <dt>Readiness</dt><dd>{date(report.readiness)}</dd>
+            <dt>Flight {report.flight?.number}</dt><dd>{date(report.flight?.departure)}</dd>
+            <dt>Estimated delay</dt><dd>{report.readiness == null && report.delayMinutes > 0 && 'At least '}{minutes(report.delayMinutes)}</dd>
+            <dt>Planning buffer</dt><dd>{minutes(report.bufferMinutes)}</dd>
+        </dl>
+        {report.repairs.map(repair => <article key={repair.key}>
+            <Issue item={repair}/> · {repair.duration ?? 'Unknown'} h · {repair.summary}
+            {repair.parts.map(part => <small key={part.key}>{part.key} · ETA {date(part.eta)} {part.available && '· Available'}</small>)}
+            <small>Start {date(repair.start)} · Finish {date(repair.completion)}</small>
+            <small>Due {date(repair.deadline)} {repair.overdue ? '· Overdue' : repair.late ? '· Projected miss' : ''}</small>
+        </article>)}
+        {report.warnings.map(text => <p className="check" key={text}>Check · {text}</p>)}
+    </section>;
+}
+
+function warningMessages(report) {
+    // Keep conservative classifications visible even with the detail drawer closed.
+    const messages = new Set(report.warnings);
+    if (report.severity !== 'GREEN' && report.explanation) messages.add(report.explanation);
+    if (report.readiness == null) messages.add('Readiness unknown. Verify the missing inputs.');
+    for (const repair of report.repairs) {
+        if (repair.overdue || repair.late) messages.add(repair.key + (repair.overdue ? ' · Overdue' : ' · Projected miss'));
+    }
+    return [...messages];
+}
+
+function Warnings({ title, messages }) {
+    return messages.length > 0 && <div className="operationalWarning">
+        <strong>{title}</strong>
+        {messages.map(text=><p key={text}>{text}</p>)}
+    </div>;
+}
+
+function Impact({ result }) {
+    const [compare,setCompare] = useState(false);
+    const { impact, recommendations, simulated } = result;
+    const originalWarnings = warningMessages(result.original);
+    const scenarioWarnings = warningMessages(simulated);
+    const shared = originalWarnings.filter(text=>scenarioWarnings.includes(text));
+    return <section className="panel impact">
+        <div className="tools"><h2>Scenario impact</h2><Badge level={impact.from}/> → <Badge level={impact.to}/>
+            <button onClick={()=>setCompare(true)}>View comparison</button>
+        </div>
+        <div className="impactStats">
+            <span>Readiness · {impact.minutesSaved == null ? 'Unknown' : impact.minutesSaved === 0 ? 'Unchanged' : hours(Math.abs(impact.minutesSaved)) + (impact.minutesSaved < 0 ? ' lost' : ' saved')}</span>
+            <span>Net delay {impact.delayReduction < 0 ? 'increase' : 'reduction'} · {minutes(impact.delayReduction == null ? null : Math.abs(impact.delayReduction))}</span>
+            <span>Flight · {simulated.replacement && simulated.replacement.aircraftId+" · conditional · "}{simulated.flightRisk || (simulated.bufferMinutes == null ? 'Unknown' : 'Outside risk window')}</span>
+        </div>
+        <Warnings title="Both plans" messages={shared}/>
+        <Warnings title="Original" messages={originalWarnings.filter(text=>!shared.includes(text))}/>
+        <Warnings title="Simulated" messages={scenarioWarnings.filter(text=>!shared.includes(text))}/>
+        {compare && <DetailPanel wide title="Scenario comparison" close={()=>setCompare(false)}>
+            <div className="comparisonColumns">
+                <Column title="Original" report={result.original}/>
+                <Column title="Simulated" report={simulated}/>
+            </div>
+            {impact.deadlineChanges.map(change => <small key={change.key}>{change.key} · Deadline margin {minutes(change.before == null ? null : change.before/60000)} → {minutes(change.after == null ? null : change.after/60000)}</small>)}
+            {(recommendations.length > 0 || simulated.actions.length > 0) && <h2>Investigate next</h2>}
+            {recommendations.map(item => <p key={item.key}><Issue item={item}/> · {item.latest == null ? item.reason :
+                <>Latest arrival to avoid a flight delay · <strong>{date(item.latest)}</strong>.
+                    {item.earlierMinutes > 0 && ' Investigate delivery '+minutes(Math.ceil(item.earlierMinutes))+' earlier.'}</>}</p>)}
+            {recommendations.length > 0 && <small>Each cutoff changes one ETA and recomputes all repairs until readiness reaches departure. This allows zero margin and does not guarantee meeting deadlines or the {simulated.bufferHours} h buffer.</small>}
+            {simulated.actions.map(action => <p key={action}>{action}</p>)}
+        </DetailPanel>}
+    </section>;
+}
+
+function Scenario({ baseline, adjusting, proposal }) {
+    const [changes,setChanges] = useState(proposal?.plan.changes || []);
+    const [plans,setPlans] = useState(proposal?.plans || []);
+    const [result,setResult] = useState(null);
+    const [error,setError] = useState('');
+    const [pending,setPending] = useState(true);
+    const [retry,setRetry] = useState(0);
+    const aircraftId = baseline.aircraftId;
+    useEffect(() => {
+        // The Forge bridge does not cancel a resolver in flight. Ignore any old
+        // response after a new edit, reset, aircraft change or navigation.
+        let current = true;
+        setPending(true);
+        setError('');
+        const timer = setTimeout(async () => {
+            try {
+                const next = await call('simulate',{aircraftId,changes,...(plans.length ? {plans} : {})});
+                if (current) setResult(next);
+            } catch (failure) {
+                if (current) setError(failure.message || 'Unable to calculate. Refresh and retry.');
+            } finally {
+                if (current) setPending(false);
+            }
+        },changes.length ? 400 : 0);
+        return () => { current = false; clearTimeout(timer); };
+    },[aircraftId,changes,plans,retry]);
+    return <>
+        {adjusting && <section className="panel" id="assumptions">
+            <div className="tools"><h2>Planning assumptions · UTC</h2>
+                <button onClick={() => setChanges([])}>Reset Scenario</button>
+            </div>
+            <Assumptions reserve={baseline.resolution?.reserve} report={result?.original || baseline} changes={changes} setChanges={setChanges} now={result?.now || Date.now()}/>
+            <small>Clear an override to restore the Jira value. A revised ETA at or before now assumes immediate availability.</small>
+        </section>}
+        <PlanLibrary aircraftId={aircraftId} plans={plans} setPlans={setPlans} changes={changes} setChanges={setChanges}
+            initialName={proposal?.plan.name} pending={pending || !!error}/>
+        {!adjusting && changes.length > 0 && <small>{changes.length} temporary changes applied</small>}
+        {(pending || error) && <Warnings title="Jira snapshot" messages={warningMessages(baseline)}/>}
+        {pending && <div role="status">Recalculating both plans…</div>}
+        {error && <div role="alert" className="panel">{error} <button onClick={() => setRetry(n=>n+1)}>Retry</button></div>}
+        {!result && pending && <div className="skeleton" aria-hidden="true"><div/><div/></div>}
+        {result && !pending && !error && <div className="scenarioResults">
+            <Impact result={result}/><Comparison result={result}/>
+            <section className="panel planner">
+                <div className="tools"><h2>Maintenance comparison</h2><small>Calculated {date(result.now)}</small></div>
+                <TimeGrid paired now={result.now} rows={result.timelines.map((row,i) => ({...row,report:i ? result.simulated : result.original,plan:i ? 'Simulated' : 'Original'}))
+                    .concat((result.alternatives || []).flatMap((item,i)=>item.error ? [] :
+                        [{...item.line,report:item.report,plan:(i+1)+' · '+item.name}]))}/>
+            </section>
+        </div>}
+    </>;
+}
+
+export default function Simulator({ data, selected, select, proposal }) {
+    const [adjusting,setAdjusting] = useState(!!proposal);
+    const report = data.evidence.find(item => item.aircraftId === selected) || data.evidence[0];
+    return <>
+        <section className="panel simulationNotice">
+            <div className="tools"><h2>What-If Simulator</h2>
+                {report && <select aria-label="Scenario aircraft" value={report.aircraftId} onChange={e=>select(e.target.value)}>
+                    {data.evidence.map(row => <option value={row.aircraftId} key={row.aircraftId}>{row.aircraftId} · {row.model || row.severity}</option>)}
+                </select>}
+                {report && <button className="primary" aria-expanded={adjusting} aria-controls="assumptions"
+                    onClick={()=>setAdjusting(!adjusting)}>{adjusting ? 'Hide assumptions' : 'Adjust scenario'}</button>}
+            </div>
+            <p>Planning simulation only. Results do not constitute aircraft airworthiness certification or dispatch authorization.</p>
+            <small>Only explicitly saved alternatives persist after refresh. Jira records remain unchanged.</small>
+        </section>
+        {report ? <Scenario proposal={proposal} adjusting={adjusting} key={report.aircraftId} baseline={report}/> : <Empty icon="Fleet" title="No visible aircraft">Check MGD aircraft IDs and refresh.</Empty>}
+    </>;
+}

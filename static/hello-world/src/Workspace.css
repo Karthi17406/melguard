@@ -1,0 +1,140 @@
+/* Semantic colors belong to the application root, including modal top-layer
+   content. Jira can change its own theme without overriding a saved choice. */
+.mg {
+    color-scheme: light;
+    --card:#fff; --sidebar:#f7f8fa; --bg:#f5f6f8; --ink:#1f2328; --muted:#687078;
+    --border:#e5e7eb; --accent:#4573d2; --blue:#315ebd; --onAccent:#fff;
+    --green:#217351; --orange:#985409; --red:#bc3936; --purple:#7853ab;
+    --slate:var(--muted); --danger:var(--red); --success:var(--green); --warning:var(--orange);
+    --line:var(--red); --tint:color-mix(in srgb,var(--accent) 11%,var(--card));
+    --shadow:0 6px 22px rgb(0 0 0 / 14%);
+    min-height:100vh;
+}
+.mg[data-mode="dark"] {
+    color-scheme:dark;
+    --card:#17181b; --sidebar:#202124; --bg:#24262b; --ink:#f5f5f5; --muted:#a1a1aa;
+    --border:#303238; --accent:#6b9aff; --blue:#91b4ff; --onAccent:#101726;
+    --green:#78d8ae; --orange:#ffc47a; --red:#ff948d; --purple:#c1a2ff;
+}
+.mg, .mg :is(header,nav,dialog,.panel,.timeName,.menuPanel,.destination) {
+    transition:background-color 160ms ease,color 160ms ease,border-color 160ms ease;
+}
+.mg :is(h3,h4,legend,option) { color:var(--ink); }
+.mg option { background:var(--card); }
+.mg button { font-weight:500; }
+.mg header { padding:12px 18px; gap:10px; border-bottom:1px solid var(--border); }
+.mg .logo > svg { width:30px; height:34px; }
+.mg h1 { font-size:18px; letter-spacing:-.4px; }
+.mg header h1 + small { display:none; }
+.mg header .primary { background:var(--card); color:var(--ink); border-color:var(--border); padding:7px 10px; }
+.mg header .primary:enabled:hover { color:var(--blue); background:var(--tint); }
+.mg .appearance { display:flex; align-items:center; }
+.mg :is(.appearance,.contextMenu) button, .mg .railToggle { padding:7px; border:0; background:transparent; }
+.mg .contextMenu { position:relative; }
+.mg .menuPanel {
+    position:absolute; top:100%; right:0; z-index:10; width:164px; padding:5px;
+    background:var(--card); border:1px solid var(--border); border-radius:9px; box-shadow:var(--shadow);
+}
+.mg .menuPanel button { display:flex; justify-content:flex-start; width:100%; padding:8px 10px; }
+.mg .menuPanel [aria-pressed=true] { background:var(--tint); color:var(--blue); }
+.mg .workbench { display:grid; grid-template-columns:228px minmax(0,1fr); min-height:calc(100vh - 62px); }
+.mg[data-compact=true] .workbench { grid-template-columns:62px minmax(0,1fr); }
+.mg .workbench nav {
+    background:var(--sidebar); display:block; border-right:1px solid var(--border); padding:18px 10px;
+}
+.mg .navGroup + .navGroup { margin-top:20px; }
+.mg nav button {
+    background:transparent; padding:9px 10px; border:0; text-align:left; width:100%; gap:10px;
+    justify-content:flex-start; margin:1px 0;
+}
+.mg nav .groupLabel { justify-content:space-between; font-size:12px; font-weight:600; color:var(--muted); }
+.mg .groupLabel svg { transition:transform 150ms; }
+.mg .groupLabel[aria-expanded=true] svg { transform:rotate(90deg); }
+.mg nav .destination[aria-current] { color:var(--blue); background:var(--tint); font-weight:600; }
+.mg[data-compact=true] .destination { justify-content:center; }
+.mg[data-compact=true] .destination span {
+    position:absolute; clip-path:inset(50%); height:1px; width:1px; overflow:hidden;
+}
+.mg .content { padding:26px clamp(18px,3vw,48px); gap:22px; container:page / inline-size; }
+.mg .panel:not(.metric,.scenarioColumn,.expanded) { border:0; border-radius:0; padding:0; }
+.mg .panel.expanded { padding:20px; }
+.mg .content > details.panel { padding-block:14px; border-top:1px solid var(--border); }
+.mg .content > section > h2:first-child, .mg .content > section > .tools:first-child > h2,
+.mg .deadlineHeading h2 { font-size:21px; letter-spacing:-.5px; }
+.mg .content > [role=status]:not(:empty), .mg .notice, .mg .operationalWarning {
+    border-left:3px solid var(--orange); background:color-mix(in srgb,var(--orange) 7%,var(--card));
+    padding:9px 12px; font-size:13px;
+}
+.mg .metrics,.mg .deadlineCards { gap:0; border-block:1px solid var(--border); padding:10px 0; }
+.mg .metrics .metric,.mg .deadlineCards button { border:0; border-radius:5px; padding:10px 14px; }
+.mg .metrics .metric[aria-pressed=true] { background:var(--tint); box-shadow:inset 0 -2px var(--tone,var(--accent)); }
+.mg .analytics { border-top:1px solid var(--border); padding-top:18px; gap:24px; }
+.mg .priority { margin:0; padding:8px 0; }
+.mg .priorityRow { font-weight:500; }
+.mg .watchViews button { background:var(--bg); border-color:transparent; }
+.mg .deadlineFilters label { border:none; padding:0; }
+.mg .deadlineFilters input { border:1px solid var(--border); }
+.mg .deadlineQueue article { padding:0; border-top:0; }
+.mg .deadlineGrid button { background:transparent; }
+.mg .deadlineRecord:hover, .mg tbody tr:hover { background:var(--sidebar); }
+.mg .drawerHead { z-index:2; }
+.mg dialog { background:var(--card); border-left:1px solid var(--border); }
+.mg dialog.wideDrawer { width:min(800px,100%); }
+.mg .drawerBody { align-content:start; gap:22px; }
+.mg details[open] > :not(summary), .mg .eventList, .mg .menuPanel { animation:entrance 150ms ease-out; }
+.mg .detailsList { display:grid; grid-template-columns:minmax(92px,2fr) 3fr; margin:0; gap:14px; }
+.mg .detailsList dt { color:var(--muted); }
+.mg .detailsList dd { margin:0; }
+.mg .recordRow { cursor:pointer; }
+.mg .recordRow button { background:transparent; }
+.mg .recordRow .recordTitle { text-align:left; color:var(--ink); padding:0; }
+.mg .recordRow .recordTitle:hover { color:var(--blue); }
+@container board (max-width:980px) {
+    .mg .workbench, .mg[data-compact=true] .workbench { display:block; }
+    .mg .workbench nav { display:flex; flex-wrap:nowrap; overflow:auto; gap:6px; padding:6px 10px; border:0; border-bottom:1px solid var(--border); }
+    .mg .navGroup { display:flex; flex:none; }
+    .mg .navGroup + .navGroup { margin:0; padding-left:6px; border-left:1px solid var(--border); }
+    .mg nav button { width:auto; white-space:nowrap; }
+    .mg .groupLabel { display:none; }
+    .mg header .project { display:none; }
+    .mg .content { padding:18px 14px; gap:16px; }
+}
+@container board (max-width:760px) {
+    .mg .connection { order:5; display:flex; align-items:center; gap:10px; flex-wrap:wrap; width:100%; }
+    .mg header .primary { margin-left:auto; }
+    .mg header { padding:10px; gap:5px; }
+    .mg .metrics .metric { padding:8px; }
+}
+@container page (max-width:835px) {
+    .mg .analytics { grid-template-columns:1fr; }
+    .mg .deadlineGrid:not(.deadlineColumns), .mg .deadlineCards { grid-template-columns:repeat(3,minmax(0,1fr)); }
+    .mg .deadlineColumns { display:none; }
+    .mg .deadlineGrid > div::before { display:block; content:attr(data-field); color:var(--muted); margin-bottom:5px; font-size:12px; }
+}
+@container page (max-width:560px) {
+    .mg .deadlineGrid:not(.deadlineColumns), .mg .deadlineCards { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
+@container board (min-width:981px) {
+    .mg .navGroup[data-expanded=false] .destination { display:none; }
+}
+.mg .priority summary { font-size:12px; padding:4px; }
+.mg .content > .simulationNotice { border:0; }
+.mg .content > .simulationNotice p { color:var(--muted); }
+.mg .recordRow .criticalText { color:var(--red); }
+
+.mg .recommendations { padding: 12px; border-top: 1px solid var(--border); }
+.mg .recommendations summary { color: var(--blue); cursor:pointer; font-weight:600; }
+.mg .recommendations article { border-top:1px solid var(--border); padding:12px 0; overflow-wrap:anywhere; }
+.mg .recommendations small, .mg .outcomes b {display:block; margin:5px 0;}
+.mg .recommendations textarea {width:100%; background:var(--bg); color:var(--ink); border:1px solid var(--border);}
+.mg .outcomes {display:grid; grid-template-columns:repeat(auto-fit,minmax(145px,1fr)); gap:8px; margin:12px 0;}
+.mg .outcomes span {background:var(--bg); padding:10px; border-radius:6px;}
+.mg .planScroll {overflow:auto; max-width:100%;}
+.mg .planScroll table {min-width:1180px; white-space:normal;}
+.mg .planScroll td {vertical-align:top; overflow-wrap:anywhere;}
+.mg .planScroll .gain {color:var(--green); font-weight:bold;}
+.mg .planScroll .loss {color:var(--red); font-weight:bold;}
+@container board (max-width:760px) {
+    .mg .planScroll table { min-width:0; }
+    .mg .planScroll tbody th { display:block; }
+}

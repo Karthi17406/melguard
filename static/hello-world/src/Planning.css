@@ -1,0 +1,113 @@
+.mg .workbench .content { grid-template-columns:minmax(0,1fr); align-content:start; }
+.mg .planner, .mg .scenarioResults, .mg .impact, .mg .simulationNotice { display:grid; gap:12px; grid-template-columns:minmax(0,1fr); }
+.mg .planner.expanded { position:fixed; inset:5px; z-index:12; overflow:auto; align-content:start; }
+.mg .expanded .timeScroll { max-height:calc(100vh - 210px); }
+.mg .segments { display:flex; gap:3px; padding:3px; background:var(--bg); border-radius:7px; }
+.mg .segments button { background:transparent; border-color:transparent; padding:5px 9px; }
+.mg .segments [aria-pressed=true] { background:var(--card); border-color:var(--border); color:var(--blue); }
+.mg .timeTools small { margin-left:auto; }
+.mg .planLegend { display:flex; gap:5px 15px; flex-wrap:wrap; color:var(--muted); font-size:12px; }
+.mg .planner b { font-size:15px; color:var(--slate); }
+.mg .planner .repair, .mg .planner .flight, .mg .planner .ready { color:var(--blue); }
+.mg .planner .part { color:var(--purple); }
+.mg .planner .deadline { color:var(--orange); }
+.mg .planner .delay { color:var(--red); }
+.mg .planner .completed { color:var(--green); }
+.mg .timeScroll {
+    --name:192px; max-height:66vh; width:100%; overflow:auto; isolation:isolate;
+    border:1px solid var(--border); border-radius:8px; font-variant-numeric:tabular-nums;
+    container-type:inline-size;
+}
+.mg .timeSurface { position:relative; width:calc(var(--name) + var(--track)); }
+.mg .timeRow { display:grid; grid-template-columns:var(--name) var(--track); border-bottom:1px solid var(--border); }
+.mg .timeName {
+    position:sticky; left:0; z-index:4; padding:8px 10px; background:var(--card);
+    border-right:1px solid var(--border); font-size:12px;
+}
+.mg .timeName button { padding:1px 0; border:none; font-size:14px; }
+.mg .timeName .badge { margin-block:3px; font-size:10px; }
+.mg .rowActions { display:flex; gap:7px; flex-wrap:wrap; }
+.mg .rowActions button, .mg .eventList button { font-size:11px; color:var(--blue); }
+.mg .timeAxis { position:sticky; top:0; z-index:6; background:var(--bg); }
+.mg .timeAxis .timeName { display:flex; align-items:center; }
+.mg .ticks { display:flex; }
+.mg .ticks span { width:var(--step); text-align:left; padding-left:3px; font-size:12px; font-weight:600; padding-block:5px; border-right:1px solid var(--border); }
+.mg .ticks small { font-size:11px; font-weight:400; }
+.mg .rail {
+    position:relative; background:repeating-linear-gradient(90deg,transparent 0 calc(var(--step) - 1px),color-mix(in srgb,var(--border) 50%,transparent) calc(var(--step) - 1px) var(--step));
+}
+.mg .nowLine { position:absolute; left:calc(var(--name) + var(--now)); top:45px; bottom:0; border-left:2px dashed var(--line); z-index:3; pointer-events:none; }
+.mg .nowLine span { white-space:nowrap; position:absolute; top:-3px; left:-16px; color:var(--card); background:var(--red); border-radius:3px; padding:1px 4px; font-size:10px; }
+.mg .rail button.activity {
+    position:absolute; height:23px; padding:0; border:0; border-radius:5px; font-size:17px;
+    font-weight:700; overflow:hidden; white-space:nowrap; background:color-mix(in srgb,currentColor 10%,var(--card));
+    transition:background-color 150ms ease;
+}
+.mg .rail .activity span { overflow:hidden; text-overflow:ellipsis; padding-inline:6px; font-size:11px; }
+.mg .rail button.repair { background:var(--accent); color:var(--onAccent); }
+.mg .rail button.delay { background:var(--red); color:var(--card); }
+.mg .rail button.flagged:not(.delay) { box-shadow:inset 0 -3px var(--red); }
+.mg .rail button.unknown { background:var(--slate); color:var(--card); }
+.mg .rail button.ready { border:2px solid currentColor; }
+.mg .rail button.activity:hover { outline:2px solid var(--ink); outline-offset:1px; z-index:5; }
+.mg .outside { position:sticky; left:calc(var(--name) + 6px); display:inline-block; padding-top:18px; }
+.mg .eventList { position:sticky; left:0; width:100cqi; background:var(--bg); padding:8px; z-index:4; }
+.mg .eventList div { display:flex; flex-wrap:wrap; align-items:center; gap:7px; padding:3px; font-size:12px; }
+.mg .eventList button { padding:3px 6px; margin-left:auto; }
+.mg .simulationNotice { border-left:4px solid var(--blue); }
+.mg .assumptions, .mg .comparisonColumns { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+.mg .assumptions fieldset { margin:12px 0; padding:10px; border:1px solid var(--border); border-radius:7px; font-size:13px; }
+.mg .assumptions legend { padding:0 6px; color:var(--muted); }
+.mg .assumptions label { margin:8px 0; padding:2px 6px; flex-wrap:wrap; justify-content:space-between; }
+.mg .assumptions input { padding:5px; margin:0; }
+.mg .assumptions input[type=number] { width:90px; }
+.mg .assumptions input[type=range] { width:100%; accent-color:var(--blue); }
+.mg .quick, .mg .impactStats { display:flex; flex-wrap:wrap; gap:5px; }
+.mg .quick button { flex:1 1 42px; padding:5px; font-size:12px; color:var(--blue); }
+.mg .scenarioColumn h2 { display:flex; align-items:center; justify-content:space-between; }
+.mg .scenarioColumn p { margin-top:10px; font-size:13px; }
+.mg .scenarioColumn dl { display:grid; grid-template-columns:auto 1fr; font-size:13px; gap:8px; }
+.mg .scenarioColumn dt { color:var(--muted); }
+.mg .scenarioColumn dd { text-align:right; margin:0; font-weight:600; }
+.mg .scenarioColumn .check { border-left:3px solid var(--orange); padding-left:7px; }
+.mg .impactStats span { flex:1 1 170px; background:var(--bg); padding:10px; font-weight:600; border-radius:6px; font-size:13px; }
+.mg .scenarioResults[aria-busy=true] { opacity:.62; }
+.mg label.extraDemo { padding:9px; gap:9px; }
+@container board (max-width:760px) {
+    .mg .assumptions, .mg .comparisonColumns { grid-template-columns:minmax(0,1fr); }
+    .mg .timeScroll { --name:132px; }
+    .mg .timeTools small { margin-left:0; }
+    .mg .timeName { padding:5px; }
+    .mg .timeName button { font-size:12px; }
+    .mg .timeTools button { padding:5px; }
+}
+
+@media (prefers-reduced-motion:reduce) {
+    .mg .rail button.activity { transition:none; }
+}
+.mg .planner .viewMode { width:fit-content; }
+.mg .dependencies { position:absolute; inset:0; pointer-events:none; fill:none; stroke:var(--muted); stroke-width:1.5; }
+.mg .timeTools { gap:5px; }
+.mg .timeTools .menuPanel { left:0; right:auto; }
+.mg .timeTools .contextMenu > button { background:var(--bg); }
+.mg .timeRow[data-plan=Simulated] .repair { background:var(--purple); color:var(--card); }
+.mg .timeRow[data-plan=Simulated] .timeName { border-left:3px solid var(--purple); }
+.mg .timeRow[data-plan=Original] .timeName { border-left:3px solid var(--accent); }
+.mg .timeName .rowActions { gap:10px; }
+.mg .rail button.activity:enabled:hover { background:var(--ink); color:var(--card); }
+.mg .planner .criticalText, .mg .criticalText { color:var(--red); font-weight:600; }
+.mg .impact .tools h2 { margin-right:0; }
+.mg .impact .tools button { margin-left:auto; }
+.mg .simulationNotice p { font-size:13px; }
+.mg .riskBoard { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,185px),1fr)); gap:12px; }
+.mg .riskBoard section { background:var(--sidebar); padding:12px; border-radius:8px; }
+.mg :is(.planList,.riskBoard) h3 { margin:0 0 12px; font-size:13px; }
+.mg :is(.planList,.riskBoard) button { display:flex; flex-wrap:wrap; justify-content:flex-start; width:100%; text-align:left; gap:9px; padding:14px 10px; }
+.mg .riskBoard button { margin-top:8px; }
+.mg .planList button { border:0; border-radius:0; border-top:1px solid var(--border); }
+.mg .planList button > span:not(.badge) { flex:1 1 200px; }
+.mg .riskBoard button > :not(.badge,strong) { width:100%; }
+.mg .planner .timeName button[aria-expanded] { font-weight:600; }
+
+.mg .scenarioResults[aria-busy=true] .planner { pointer-events:none; }
+.mg #assumptions:not([hidden]) { animation:entrance 150ms ease-out; }
