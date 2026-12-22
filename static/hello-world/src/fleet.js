@@ -119,31 +119,47 @@ async function readAssociatedIds(read, project, workTypeId, type) {
     }
 }
 
-function checkFieldMetadata(data, fields, type) {
+function checkFieldMetadata(data, fields, type, check) {
     return fields.filter(({ id, name, expectedType }) => {
         const actualName = data.names?.[id];
         const schema = data.schema?.[id];
         const actualType = schema?.type || jiraSchemaTypes[schema?.custom];
+        const row = check?.fields.find(item=>item.id === id);
         if (actualType && actualType !== expectedType) {
+            if (row) row.status = 'wrongType';
             throw Object.assign(new Error(`Verified Jira schema mismatch for “${name}” (${id}) on ${type}: Jira returned ${actualType}; expected ${expectedType}.`), {setupStage:'fields'});
         }
         if (actualName && actualName !== name) {
+            if (row) row.status = 'unknown';
             throw Object.assign(new Error(`Jira field ${id} on ${type} has name “${actualName}”; expected “${name}”.`), {setupStage:'fields'});
         }
+        if (row && actualType === expectedType) row.status = 'ready';
         return !actualName || !actualType;
     });
 }
 
-async function verifyWorkTypeFields(read, project, workTypeId, type, catalog, warnings) {
+// Build the checklist from the same definitions used to read records. A field
+// on one issue type says nothing about its association with another type.
+function workspaceChecks() {
+    return { project:false, types:sections.map(({type})=>({
+        type, status:'pending',
+        fields:[...requiredFields,optionalFields.find(field=>field.key === 'deadline')]
+            .filter(field=>!field.workType || field.workType === type)
+            .map(({name,key,expectedType,optional})=>({name,key,expectedType,optional:!!optional,status:'pending'})),
+    })) };
+}
+
+async function verifyWorkTypeFields(read, project, workTypeId, type, catalog, warnings, check) {
     const ids = await readAssociatedIds(read, project, workTypeId, type);
-    // Intersect by ID before matching names so unrelated projects cannot shadow MGD fields.
-    const fields = [...requiredFields,...optionalFields].filter(field => !field.workType || field.workType === type).flatMap(field => {
+    function resolveField(field) {
         const candidates = catalog.filter(item => item.name === field.name && /^customfield_\d+$/.test(item.id));
         // Jira can expose multiple catalog entries with the same display name.
         // Treat the ID as identity and exclude fields scoped to a different project.
         const associated = candidates.filter(item => ids.has(item.id)
             && (item.scope?.project?.id == null || String(item.scope.project.id) === String(project.id)));
         const matches = [...new Map(associated.map(item => [item.id, item])).values()];
+        const row = check?.fields.find(item=>item.key === field.key);
+        if (row && !matches.length) row.status = candidates.length ? 'association' : 'missing';
         if (field.optional && !matches.length) return [];
         if (!matches.length) {
             throw Object.assign(new Error(`Missing Jira field association on ${type}: ${field.name} (${candidates.map(item => item.id).join(', ') || 'missing or inaccessible'}).`), {setupStage:'fields'});
@@ -155,6 +171,15 @@ async function verifyWorkTypeFields(read, project, workTypeId, type, catalog, wa
             const kind = item.schema?.type || jiraSchemaTypes[item.schema?.custom];
             return !kind || kind === field.expectedType || (allowOption && kind === 'option');
         });
+        if (row) {
+            if (!compatible.length) row.status = 'wrongType';
+            else if (compatible.length > 1) row.status = 'ambiguous';
+            else {
+                row.id = compatible[0].id;
+                const schema = compatible[0].schema;
+                row.status = (schema?.type || jiraSchemaTypes[schema?.custom]) === field.expectedType ? 'ready' : 'unknown';
+            }
+        }
         if (allowOption && compatible.length === 1 && compatible[0].schema?.type === 'option') {
             return { ...field, id:compatible[0].id, expectedType:'option', catalogType:'option' };
         }
@@ -172,7 +197,20 @@ async function verifyWorkTypeFields(read, project, workTypeId, type, catalog, wa
         const { id, schema } = findUnique(compatible.length ? compatible : matches, field.name, 'field');
         checkFieldMetadata({ schema: { [id]: schema } }, [{ ...field, id }], type);
         return { ...field, id, catalogType: schema?.type || jiraSchemaTypes[schema?.custom] };
-    });
+    }
+    // Visit all field definitions on a failed setup check, but never run the
+    // Jira issue search with a partially validated set of required fields.
+    let fieldError;
+    const fields = [...requiredFields,...optionalFields].filter(field=>!field.workType || field.workType === type)
+        .flatMap(field=>{
+            try { return resolveField(field); }
+            catch (error) {
+                if (!check) throw error;
+                fieldError ||= error;
+                return [];
+            }
+        });
+    if (fieldError) throw fieldError;
 
     // Expanded metadata is an extra check against the configured types. A complete
     // association response is sufficient when Jira omits names or schemas.
@@ -182,7 +220,7 @@ async function verifyWorkTypeFields(read, project, workTypeId, type, catalog, wa
         expand: 'names,schema',
         maxResults: 1,
     });
-    const unresolved = checkFieldMetadata(sample, fields, type);
+    const unresolved = checkFieldMetadata(sample, fields, type, check);
     const issueId = sample.issues[0]?.id;
     if (!issueId || !unresolved.length) return fields;
 
@@ -190,7 +228,7 @@ async function verifyWorkTypeFields(read, project, workTypeId, type, catalog, wa
     try {
         const data = await read(`/rest/api/3/issue/${encodeURIComponent(issueId)}?${query}`,
             `read field metadata on ${type} issue ${issueId}`);
-        checkFieldMetadata(data, unresolved, type);
+        checkFieldMetadata(data, unresolved, type, check);
     } catch (error) {
         if (![401, 403, 404].includes(error.status)) throw error;
         warnings.push(`Optional metadata for ${type} was inaccessible (HTTP ${error.status}). Using field associations.`);
@@ -198,7 +236,7 @@ async function verifyWorkTypeFields(read, project, workTypeId, type, catalog, wa
     return fields;
 }
 
-async function inspectFleet(request, configure) {
+async function inspectFleet(request, configure, checks) {
     const read = readJira.bind(null, request);
     const project = await read(`/rest/api/3/project/${projectKey}`, 'verify the MGD project').catch(error => {
         if (error.status === 404) error.setupStage = 'project';
@@ -207,19 +245,66 @@ async function inspectFleet(request, configure) {
     if (project.key !== projectKey || !/^\d+$/.test(project.id)) {
         throw new Error('Jira did not return the expected MGD project.');
     }
+    if (checks) checks.project = true;
+    if (checks) for (const row of checks.types) row.status = 'unknown';
     const issueTypes = await read(`/rest/api/3/issuetype/project?projectId=${project.id}`, 'read MGD work types');
-    const sectionByType = new Map(sections.map(section => {
-        const { id } = findUnique(issueTypes, section.type, 'work type');
-        if (!/^\d+$/.test(id)) throw new Error(`Invalid Jira work type ID for ${section.type}.`);
-        return [String(id), section];
-    }));
-    if (sectionByType.size !== sections.length) throw new Error('Duplicate Jira work type IDs.');
+    if (!Array.isArray(issueTypes)) throw new Error('Invalid Jira work types.');
+    // Only consult the caller-visible site catalogue for types absent from
+    // MGD. An inaccessible catalogue cannot establish that a type is missing.
+    if (checks) {
+        const absent = checks.types.filter(row=>!issueTypes.some(item=>item.name === row.type));
+        let siteTypes;
+        if (absent.length) {
+            try { siteTypes = await read('/rest/api/3/issuetype', 'check visible work types'); }
+            catch { /* Project associations can still be checked independently. */ }
+        }
+        for (const row of checks.types) {
+            const matches = issueTypes.filter(item=>item.name === row.type);
+            if (!matches.length) {
+                row.status = !Array.isArray(siteTypes) ? 'unknown' :
+                    siteTypes.some(item=>item.name === row.type) ? 'association' : 'missing';
+            } else if (matches.length !== 1) row.status = 'ambiguous';
+            else row.status = /^\d+$/.test(matches[0].id) ? 'ready' : 'unknown';
+        }
+    }
+    const sectionByType = new Map();
+    let typeError;
+    for (const section of sections) {
+        try {
+            const {id} = findUnique(issueTypes,section.type,'work type');
+            if (!/^\d+$/.test(id)) throw new Error('Invalid Jira work type ID for '+section.type);
+            if (sectionByType.has(String(id))) throw new Error('Duplicate Jira work type IDs.');
+            sectionByType.set(String(id),section);
+            if (checks) checks.types.find(row=>row.type === section.type).id = String(id);
+        } catch (error) {
+            if (!checks) throw error;
+            typeError ||= error;
+            for (const row of checks.types) {
+                if (row.type === section.type && row.status === 'ready') row.status = 'unknown';
+            }
+        }
+    }
+    if (!sectionByType.size) throw typeError;
+    for (const row of checks?.types || []) {
+        if (row.status === 'ready') for (const field of row.fields) field.status = 'unknown';
+    }
     const catalog = await read('/rest/api/3/field', 'discover Jira fields');
     if (!Array.isArray(catalog)) throw new Error('Invalid Jira field catalog.');
     const warnings = [];
-    const mapping = await Promise.all([...sectionByType].map(async ([id, section]) => ({
-        id, type: section.type, fields: await verifyWorkTypeFields(read, project, id, section.type, catalog, warnings),
-    })));
+    // Wait for sibling checks before returning a partial checklist. Do not
+    // search for records if any required mapping failed validation.
+    const results = await Promise.allSettled([...sectionByType].map(async ([id,section])=>{
+        const check = checks?.types.find(row=>row.type === section.type);
+        const fields = await verifyWorkTypeFields(read,project,id,section.type,catalog,warnings,check);
+        return {id,type:section.type,fields};
+    }));
+    const failure = results.find(result=>result.status === 'rejected');
+    if (typeError || failure) {
+        const error = typeError || failure.reason;
+        if (checks && error.setupStage) error.partialMappings = true;
+        throw error;
+    }
+    const mapping = results.map(result=>result.value);
     if (configure) await configure(mapping, warnings);
     const byId = new Map(mapping.map(entry => [entry.id, entry]));
     // Search the whole project to distinguish a visible but unrelated backlog from no visible issues.
@@ -349,4 +434,4 @@ function groupAircraft(records) {
     return aircraft;
 }
 
-module.exports = { inspectFleet, groupAircraft, sections, normalizeId };
+module.exports = { workspaceChecks, inspectFleet, groupAircraft, sections, normalizeId };

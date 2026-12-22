@@ -33,3 +33,39 @@
 .mg .welcomePaths [aria-pressed=true] { border-color:var(--blue); background:var(--tint); }
 .mg .welcome ol { padding-left:20px; }
 .mg .welcome ol p { margin:4px 0 8px; }
+
+.mg .welcome .setupProgress {
+    display:grid; grid-template-columns:auto minmax(0,1fr); align-items:center;
+    gap:16px; margin:16px 0; padding:0; border:0; font-weight:600;
+}
+.mg .setupProgress progress { width:100%; height:10px; accent-color:var(--blue); }
+.mg .workspaceStatus .setupStep { border-top:var(--rule); margin:0; }
+.mg .setupStep summary, .mg .welcome .setupRow {
+    display:grid; grid-template-columns:20px minmax(0,1fr) auto; gap:8px;
+    align-items:center; padding:12px 0; color:var(--ink);
+}
+.mg .setupStep summary::-webkit-details-marker { display:none; }
+.mg .setupStep summary::after { content:'+'; font-size:16px; color:var(--blue); }
+.mg .setupStep[open] summary::after { content:'−'; }
+.mg .setupStep summary { grid-template-columns:20px minmax(0,1fr) auto 12px; }
+.mg .setupStep summary span:last-child { color:var(--muted); font-size:12px; font-weight:500; }
+.mg .setupStep > div { padding:0 0 12px 28px; }
+.mg .setupStep h3 { font-size:13px; margin:12px 0 4px; }
+.mg .setupStep button { color:var(--blue); margin:8px 8px 0 0; }
+.mg .welcome .setupRow { padding:6px 0; grid-template-columns:20px 1fr minmax(0,45%); }
+.mg .setupRow > span:last-child { text-align:right; }
+.mg .checkMark {
+    display:grid; place-items:center; width:18px; height:18px; border-radius:50%;
+    font-size:12px; font-weight:700; color:var(--orange); background:color-mix(in srgb,currentColor 10%,transparent);
+}
+.mg .checkMark[data-state=ready] { color:var(--green); }
+.mg .checkMark[data-state=pending] { color:var(--muted); }
+.mg .welcome .setupHint { margin-top:8px; color:var(--orange); }
+.mg .welcome .workspaceStatus .welcomePaths { margin-bottom:0; }
+.mg .welcomePaths button { min-height:36px; }
+@container board (max-width:520px) {
+    .mg .setupStep > div { padding-left:0; }
+    .mg .welcome .setupRow { grid-template-columns:20px minmax(0,1fr); gap:2px 8px; }
+    .mg .setupRow > span:last-child { grid-column:2; text-align:left; }
+    .mg .welcomePaths button { flex:1 1 100%; }
+}

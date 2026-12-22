@@ -41,7 +41,8 @@ function Dashboard({ data, updated, tab, controls }) {
             {data.otherTypes.length ? 'Only other work types are visible in MGD: ' + data.otherTypes.join(', ') :
                 'No visible work items in MGD. Check project contents and issue security in Jira.'}</div>}
         {data.records.some(record => !record.aircraftId) && <div className="notice">Items without a valid Aircraft ID are excluded from fleet totals.</div>}
-        {overview && !data.synthetic && <details className="setupStrip" open={controls.demoSetup || !data.records.length || !!data.config.renewal?.pending || !!controls.notice}>
+        {overview && !data.synthetic && !data.records.length && <p>Add Aircraft Defect, Spare Part and Upcoming Flight issues in MGD with the same Aircraft ID. Link the part as blocking the defect. In a dedicated test project, you can preview and approve synthetic records under Demo setup.</p>}
+        {overview && !data.synthetic && <details className="setupStrip" open={!data.records.length || !!data.config.renewal?.pending || !!controls.notice}>
             <summary>Demo setup{data.config.renewal?.pending ? ' · Renewal incomplete' : !data.records.length ? ' · Project connected' : ''}</summary>
             <Demo records={data.records} config={data.config} {...controls}/>
         </details>}
@@ -74,11 +75,11 @@ export default function App() {
     // the provider also isolates any pending live request from a new demo.
     if (!source) return <Onboarding launch={()=>open(createDemo())} configure={()=>open(live)}/>;
     return <Provider.Provider value={source}>
-        <Workspace key={generation} open={open}/>
+        <Workspace key={generation} open={open} verifyFirst/>
     </Provider.Provider>;
 }
 
-export function Workspace({open}) {
+export function Workspace({open,verifyFirst=false}) {
     const source = React.useContext(Provider);
     const demo = source.synthetic;
     const [confirm,setConfirm] = useState(false);
@@ -105,7 +106,9 @@ export function Workspace({open}) {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
 
-    const [setupPath, chooseSetup] = useState('');
+    // Configuration starts only when the user selects live Jira. The successful
+    // dashboard read is the snapshot opened by the final wizard action.
+    const [entered,setEntered] = useState(!verifyFirst);
     const flight = useRef(false);
     const [interval,setIntervalMinutes] = useState(0);
     const [aged,setAged] = useState(false);
@@ -130,6 +133,7 @@ export function Workspace({open}) {
             return result;
         } catch (failure) {
             if (failure?.setupStage) {
+                setEntered(false);
                 navigate('Overview');
                 setNotice('');
                 setData(null);
@@ -139,13 +143,16 @@ export function Workspace({open}) {
             }
             // Permission or configuration failures must never expose cached records.
             if ((failure?.status && failure.status < 500 && failure.status !== 429) ||
-                /permission|access|forbidden|visibility|association|ambiguous|sign in/i.test(failure?.message || '')) setData(null);
+                /permission|access|forbidden|visibility|association|ambiguous|sign in/i.test(failure?.message || '')) {
+                setData(null);
+                if (verifyFirst) setEntered(false);
+            }
             setError(failure instanceof Error ? failure : new Error('Forge could not reach Jira. Check your Jira access.'));
         } finally {
             flight.current = false;
             setLoading(false);
         }
-    }, [source]);
+    }, [source,verifyFirst]);
 
     useEffect(() => {
         if (!demo) view.getContext().then(({siteUrl}) => {
@@ -183,8 +190,9 @@ export function Workspace({open}) {
         };
     },[interval,busy,data,refresh]);
 
-    if (!demo && !data) return <Onboarding launch={()=>open(createDemo())} configure={refresh}
-        error={error} loading={loading} updated={updated} path={setupPath} choose={chooseSetup}/>;
+    if (!demo && (!data || !entered)) return <Onboarding launch={()=>open(createDemo())} configure={refresh}
+        verifying error={error} loading={loading} updated={updated} data={data}
+        enter={()=>{navigate('Overview');setEntered(true);}}/>;
 
     return <main className="mg" data-mode={appearance.mode} data-compact={compact}>
         <header>
@@ -233,7 +241,7 @@ export function Workspace({open}) {
             {!data && loading ? <div className="skeleton" aria-hidden="true">{Array.from({length:6}, (_,i) => <div key={i}/>)}</div> :
                 !data && error ? null :
                 <JiraSite.Provider value={demo ? null : site}>
-                    <Dashboard key={tab === 'What-If Simulator' ? tab : data.now} data={data} tab={tab} controls={{demoSetup:setupPath === 'demo',busy,setBusy,notice,setNotice,refresh,planner,planningId,simulate,aircraft,proposal,setAircraft:id=>{setProposal(null);setAircraft(id);}}} updated={updated}/>
+                    <Dashboard key={tab === 'What-If Simulator' ? tab : data.now} data={data} tab={tab} controls={{busy,setBusy,notice,setNotice,refresh,planner,planningId,simulate,aircraft,proposal,setAircraft:id=>{setProposal(null);setAircraft(id);}}} updated={updated}/>
                 </JiraSite.Provider>}
         </div>
         </div>

@@ -13,6 +13,7 @@ function request(path, options) {
     const user = api.asUser();
     switch (pathname) {
         case '/rest/api/3/project/MGD': return user.requestJira(route`/rest/api/3/project/MGD`, options);
+        case '/rest/api/3/issuetype': return user.requestJira(route`/rest/api/3/issuetype`, options);
         case '/rest/api/3/field': return user.requestJira(route`/rest/api/3/field`, options);
         case '/rest/api/3/issuetype/project': return user.requestJira(route`/rest/api/3/issuetype/project?${searchParams}`, options);
         case '/rest/api/3/projects/fields': return user.requestJira(route`/rest/api/3/projects/fields?${searchParams}`, options);
@@ -61,7 +62,7 @@ function register(name, run) {
         try {
             return { data:await run(payload || {},context.accountId) };
         } catch (error) {
-            return { error:error.message || 'MELGuard request failed.', status:error.status, setupStage:error.setupStage };
+            return { error:error.message || 'MELGuard request failed.', status:error.status, setupStage:error.setupStage, checks:error.checks };
         }
     });
 }

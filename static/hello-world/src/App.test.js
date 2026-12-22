@@ -1,7 +1,8 @@
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { router } from '@forge/bridge';
-import { Workspace as App } from './App';
+import Root, { Workspace as App } from './App';
+import { workspaceChecks } from './fleet';
 import { loadDashboard, call } from './jira';
 import { summarize } from './Operations';
 
@@ -91,7 +92,7 @@ test('shows an empty state and keeps the last sync timestamp when refresh fails'
     expect(find('[role=alert]').textContent).toContain('Check Jira access');
     expect(find('.workspaceStatus small').textContent).toBe(updated);
     expect(find('.metrics')).toBeNull();
-    await click('.workspaceOption:last-child button');
+    await click('.verify');
     expect(find('.metrics')).toBeTruthy();
 });
 
@@ -263,49 +264,79 @@ test('aircraft graph follows validated dependencies and isolates other aircraft'
     expect([...graph.querySelectorAll('.loss')].some(n=>n.textContent.includes('Blocks start'))).toBe(true);
 });
 
-test('a missing MGD project offers exact setup guidance without writing Jira data',async()=>{
+function validChecks() {
+    const checks = workspaceChecks();
+    checks.project = true;
+    for (const type of checks.types) {
+        type.status = 'ready';
+        for (const field of type.fields) field.status = 'ready';
+    }
+    return checks;
+}
+
+test('a missing MGD project offers setup guidance without writing Jira data',async()=>{
+    call.mockClear();
     loadDashboard.mockRejectedValueOnce(Object.assign(new Error('Missing project'),{status:404,setupStage:'project'}));
     await act(async()=>root.render(<App/>));
-    await click('.setupGuide summary');
-    expect(find('.setupGuide').textContent).toContain('Aircraft ID (text)');
-    expect(find('.setupGuide').textContent).toContain('Scheduled Departure');
-    expect(find('.setupGuide').textContent).toContain('24 synthetic issues');
-    expect(find('.workspaceOption:last-child button').textContent).toBe('Configure workspace');
-});
-
-test('guided demo setup rechecks partial configuration and requires approval after connecting', async () => {
-    call.mockClear();
-    loadDashboard.mockRejectedValueOnce(Object.assign(new Error('Jira HTTP 404'),{status:404,setupStage:'project'}))
-        .mockRejectedValueOnce(Object.assign(new Error('Missing Aircraft ID'),{setupStage:'fields'}));
-    await act(async()=>root.render(<App/>));
-    expect(find('.welcome').textContent).not.toContain('404');
-    await click('.welcomePaths button');
-    await click('.setupGuide li button');
+    expect(find('progress').value).toBe(0);
+    expect(find('.setupStep').open).toBe(true);
+    expect(find('.workspaceStatus').textContent).toContain('Aircraft ID (text)');
+    expect(find('.workspaceStatus').textContent).toContain('Scheduled Departure');
+    expect(find('.openLive')).toBeNull();
+    await click('.setupStep button');
     expect(router.open).toHaveBeenCalledWith('/jira/projects');
-    await click('.workspaceOption:last-child button');
-    expect(find('.welcome').textContent).toContain('Missing Aircraft ID');
-    expect(find('.setupGuide').open).toBe(true);
-    await click('.workspaceOption:last-child button');
-    expect(find('.setupStrip').open).toBe(true);
-    expect(find('.metrics')).toBeTruthy();
     expect(call).not.toHaveBeenCalled();
 });
 
-test('connecting existing MGD performs only a dashboard read', async () => {
+test('wizard rechecks partial configuration, opens an empty project and keeps approval gates',async()=>{
     call.mockClear();
-    loadDashboard.mockRejectedValueOnce(Object.assign(new Error('Missing project'),{status:404,setupStage:'project'}));
-    await act(async()=>root.render(<App/>));
-    await click('.welcomePaths button:last-child');
-    expect(find('.welcome').textContent).toContain('only to project key MGD');
+    const checks = validChecks();
+    checks.types[1].fields.find(field=>field.key==='eta').status='association';
+    loadDashboard.mockRejectedValueOnce(Object.assign(new Error('Jira HTTP 404'),{status:404,setupStage:'project'}))
+        .mockRejectedValueOnce(Object.assign(new Error('Association'),{setupStage:'fields',checks}))
+        .mockResolvedValueOnce({...data,checks:validChecks(),records:[],evidence:[],visible:0});
+    await act(async()=>root.render(<Root/>));
     await click('.workspaceOption:last-child button');
+    expect(find('.welcome').textContent).not.toContain('404');
+    await click('.verify');
+    expect(find('progress').value).toBe(2);
+    expect(find('.setupStep').open).toBe(false);
+    expect(find('.setupStep[open]').textContent).toContain('Missing work type association');
+    expect(find('.openLive')).toBeNull();
+    await click('.verify');
+    expect(find('progress').value).toBe(4);
+    expect(find('h1').textContent).toBe('Your workspace is ready!');
+    expect(find('.metrics')).toBeNull();
+    await click('.openLive');
+    expect(find('.setupStrip').open).toBe(true);
+    expect(document.body.textContent.match(/Add Aircraft Defect/g)).toHaveLength(1);
     expect(find('.metrics')).toBeTruthy();
+    expect(loadDashboard).toHaveBeenCalledTimes(3);
+    expect(call).not.toHaveBeenCalled();
+});
+
+test('verified live Overview uses Jira records and a failed recheck removes the success action',async()=>{
+    call.mockClear();
+    loadDashboard.mockResolvedValue({...data,checks:validChecks()});
+    await act(async()=>root.render(<Root/>));
+    await click('.workspaceOption:last-child button');
+    expect(find('.openLive')).toBeTruthy();
+    loadDashboard.mockRejectedValueOnce(Object.assign(new Error('Denied'),{status:403}));
+    await click('.verify');
+    expect(find('.openLive')).toBeNull();
+    expect(find('progress').value).toBe(0);
+    await click('.verify');
+    await click('.openLive');
+    expect(find('h1').textContent).toBe('Overview');
+    expect(find('.related a').href).toBe('https://test.atlassian.net/browse/MGD-2');
+    expect(find('.demoBadge')).toBeNull();
     expect(call).not.toHaveBeenCalled();
 });
 
 test.each([403,503,404])('HTTP %s outside project discovery never suggests project creation', async status => {
     loadDashboard.mockRejectedValueOnce(Object.assign(new Error('Jira unavailable'),{status}));
     await act(async()=>root.render(<App/>));
-    expect(find('.setupGuide')).toBeNull();
+    expect(find('.openLive')).toBeNull();
     expect(find('.workspaceStatus').textContent).toContain(status === 403 ? 'Check Jira access' : 'Unable to load Jira data');
 });
 
@@ -349,4 +380,29 @@ test('missing manual deadline remains discoverable with an established flight ri
         expect(document.querySelectorAll('.priorityRow')).toHaveLength(1);
         expect(find('.priorityRow').textContent).toContain('VT-GHI');
     }
+});
+
+
+test('missing Create association keeps field section open without blocking the existing live read',async()=>{
+    const checks=validChecks();
+    checks.types[2].fields.find(field=>field.key==='departure').screen='absent';
+    loadDashboard.mockResolvedValueOnce({...data,checks});
+    await act(async()=>root.render(<Root/>));
+    await click('.workspaceOption:last-child button');
+    expect(find('.setupStep[open]').textContent).toContain('Missing from Create');
+    expect(find('progress').value).toBe(2);
+    expect(find('h1').textContent).not.toContain('ready!');
+    expect(find('.openLive')).toBeTruthy();
+});
+
+test('optional deadline and unavailable Create metadata do not invent screen access',async()=>{
+    const checks=validChecks();
+    checks.types[0].fields.find(field=>field.key==='deadline').status='missing';
+    loadDashboard.mockResolvedValueOnce({...data,checks});
+    await act(async()=>root.render(<Root/>));
+    await click('.workspaceOption:last-child button');
+    expect(find('progress').value).toBe(4);
+    expect(find('.setupHint').textContent).toContain('Maintenance Deadline');
+    expect(find('.workspaceStatus').textContent).toContain('Unable to verify screens');
+    expect(find('.workspaceStatus').textContent).not.toContain('On Create screen');
 });

@@ -1,6 +1,6 @@
 const {privateHistory,digest} = require('./history');
 const {attachReviewIds,review,historicalReviews} = require('./review');
-const { inspectFleet, groupAircraft, normalizeId } = require('../static/hello-world/src/fleet');
+const { workspaceChecks, inspectFleet, groupAircraft, normalizeId } = require('../static/hello-world/src/fleet');
 const { deadlines } = require('./deadlines');
 const { assess } = require('./conflict');
 const { seed, preview, enrich, prefix, demoVisibility } = require('./demo');
@@ -123,7 +123,7 @@ function service({ request, permissions, meta, store, create, read, update, buff
             alternative:summarize(earlier).find(row => row.aircraftId === part.aircraftId) };
     }
 
-    async function snapshot() {
+    async function snapshot(checks) {
         // Jira may conceal a project from a user without Browse Projects.
         // Only project discovery 404s can route to setup, never a search or field API outage.
         let access;
@@ -139,20 +139,61 @@ function service({ request, permissions, meta, store, create, read, update, buff
         const blockers = [];
         if (!canCreate) blockers.push('Ask the MGD administrator for Create Issues permission.');
         if (!canManage) blockers.push('An MGD project or Jira administrator must load the demo or save a mapping.');
-        let config;
-        const result = await inspectFleet(request, async (mapping, warnings) => {
-            const metadata = new Map();
-            if (canCreate) await Promise.all(mapping.map(async entry => {
+        const metadata = new Map();
+        async function readForms(entries) {
+            if (!canCreate) return;
+            await Promise.all(entries.map(async entry=>{
                 try {
-                    metadata.set(entry.id, await creationFields(start => meta(entry.id, start)));
+                    metadata.set(entry.id,await creationFields(start=>meta(entry.id,start)));
                 } catch (error) {
                     blockers.push(entry.type + ' · ' + error.message);
                 }
             }));
+        }
+
+        // Create metadata describes this user's Create form only. It cannot
+        // establish Edit/View access or replace the project association check.
+        function checkScreens(mapping = []) {
+            for (const type of checks?.types || []) {
+                const entry = mapping.find(item=>item.type === type.type);
+                const form = metadata.get(type.id);
+                for (const field of type.fields) {
+                    const mapped = entry?.fields.filter(item=>item.key === field.key);
+                    const selected = mapped?.length === 1 ? mapped[0] : null;
+                    const id = selected?.id || field.id;
+                    if (!id) continue;
+                    const input = form?.get(id);
+                    if (selected?.catalogType === field.expectedType) field.status = 'ready';
+                    field.screen = 'unknown';
+                    if (!form) continue;
+                    if (!input) field.screen = 'absent';
+                    else if (input.name === field.name && input.schema?.type && input.schema.type !== field.expectedType) {
+                        field.status = 'wrongType';
+                    } else if (input.name === field.name && (input.schema?.type === field.expectedType || field.status === 'ready')
+                        && (!input.operations || input.operations.includes('set'))) {
+                        field.screen = 'ready';
+                        if (selected && field.status === 'unknown') field.status = 'ready';
+                    }
+                }
+            }
+        }
+
+        let config;
+        const result = await inspectFleet(request, async (mapping, warnings) => {
+            await readForms(mapping);
             config = configure(mapping, metadata, await store.get(mappingKey), warnings);
             config.blockers.unshift(...blockers);
             config.canManage = canManage;
             config.canEdit = Boolean(access.EDIT_ISSUES?.havePermission);
+            checkScreens(mapping);
+        },checks).catch(async error=>{
+            // A missing field prevents a dashboard read. The remaining valid
+            // associations can still be checked without querying any records.
+            if (checks && error.partialMappings) {
+                await readForms(checks.types.filter(row=>row.status === 'ready' && row.id));
+                checkScreens();
+            }
+            throw error;
         });
         // A zero-row search establishes visibility only. Never elevate to asApp
         // to count issues hidden by project security or user-specific restrictions.
@@ -196,7 +237,19 @@ function service({ request, permissions, meta, store, create, read, update, buff
     }
 
     async function dashboard() {
-        const { records, issues, mapping, warnings, otherTypes, config, unavailable } = await snapshot();
+        const checks = workspaceChecks();
+        try {
+            const result = await loadWorkspace(checks);
+            return {...result,checks};
+        } catch (error) {
+            // Return only checklist evidence, never Jira issue contents from a failed read.
+            error.checks = checks;
+            throw error;
+        }
+    }
+
+    async function loadWorkspace(checks) {
+        const { records, issues, mapping, warnings, otherTypes, config, unavailable } = await snapshot(checks);
         // Jira visibility is user-specific. Compare IDs even on nonempty pages,
         // and expose only aggregate receipt counts to administrators.
         const prior = config.canManage && await demoVisibility(issues, store);

@@ -418,3 +418,65 @@ test('manual project without Browse Projects denies reads before any issue reque
     await assert.rejects(app.dashboard(),{status:403});
     await assert.rejects(app.scenario({aircraftId:'TEST-MG01',changes:[]}),{status:403});
 });
+
+// Separate the Jira site catalog from the project's associations. Supplying
+// metadata alone must never allow a search with a broken required mapping.
+function wizardFixture({projectTypes=sections,siteTypes=sections,catalog=fields,links=associations,screen=fields}={}) {
+    const types = rows=>rows.map(({type})=>({name:type,id:String(sections.findIndex(s=>s.type===type)+1)}));
+    const ok = data=>({ok:true,json:async()=>data});
+    const request = async (path,options)=>{
+        const type = new URL(path,'https://example.invalid').searchParams.get('workTypeId');
+        if (path.endsWith('/project/MGD')) return ok({key:'MGD',id:'1'});
+        if (path.includes('/issuetype/project')) return ok(types(projectTypes));
+        if (path.endsWith('/issuetype')) return siteTypes ? ok(types(siteTypes)) : {ok:false,status:403};
+        if (path.endsWith('/field')) return ok(catalog);
+        if (type) return ok({isLast:true,values:links[type].map(i=>({workTypeId:type,projectId:'1',fieldId:fields[i].id}))});
+        if (path.endsWith('/search/jql') && options.method==='POST') return ok({isLast:true,issues:[]});
+        throw new Error('Unexpected route '+path);
+    };
+    const allowed={havePermission:true};
+    return service({request,permissions:async()=>({BROWSE_PROJECTS:allowed,CREATE_ISSUES:allowed}),
+        store:{get:async()=>undefined},meta:async()=>({isLast:true,fields:screen.map(f=>({...f,fieldId:f.id}))})});
+}
+
+test('wizard distinguishes missing, unassociated and inaccessible work types',async()=>{
+    for (const siteTypes of [sections.slice(0,2),null]) {
+        const backend=wizardFixture({projectTypes:sections.slice(0,1),siteTypes});
+        await assert.rejects(backend.dashboard(),error=>{
+            assert.equal(error.checks.project,true);
+            assert.deepEqual(error.checks.types.map(row=>row.status),
+                siteTypes ? ['ready','association','missing'] : ['ready','unknown','unknown']);
+            return error.setupStage==='types';
+        });
+    }
+});
+
+test('wizard reports all broken mappings together without treating missing evidence as ready',async()=>{
+    const catalog=structuredClone(fields);
+    catalog[2].schema.type='string';
+    catalog[8].schema={};
+    const backend=wizardFixture({screen:catalog,catalog:catalog.filter(f=>f.key!=='flightNumber'),links:{...associations,2:[7,8,9]}});
+    await assert.rejects(backend.dashboard(),error=>{
+        const [defect,part,flight]=error.checks.types;
+        const status=(type,key)=>type.fields.find(field=>field.key===key).status;
+        assert.equal(status(defect,'repairDuration'),'wrongType');
+        assert.equal(status(part,'aircraftId'),'association');
+        assert.equal(status(part,'eta'),'unknown');
+        assert.equal(status(flight,'flightNumber'),'missing');
+        assert.equal(status(flight,'departure'),'ready');
+        assert.equal(flight.fields.find(field=>field.key==='departure').screen,'ready');
+        return error.setupStage==='fields';
+    });
+});
+
+test('wizard distinguishes Create availability and optional deadline from validated read mappings',async()=>{
+    const result=await wizardFixture({catalog:fields.filter(f=>f.key!=='deadline'),
+        screen:fields.filter(f=>f.key!=='departure')}).dashboard();
+    const rows=result.checks.types.flatMap(row=>row.fields);
+    assert.equal(rows.filter(row=>!row.optional && row.status==='ready').length,8);
+    assert.equal(rows.find(row=>row.key==='deadline').status,'missing');
+    assert.equal(rows.find(row=>row.key==='departure').screen,'absent');
+    assert.equal(rows.find(row=>row.key==='eta').screen,'ready');
+    const readOnly=await fixture(false).backend.dashboard();
+    assert.equal(readOnly.checks.types[0].fields[0].screen,'unknown');
+});

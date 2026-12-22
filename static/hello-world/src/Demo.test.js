@@ -110,7 +110,7 @@ test.each([
         await act(async()=>document.querySelector('.workspaceOption:last-child button').click());
         expect(document.body.textContent).not.toContain('Jira HTTP');
         if (failure) expect(document.querySelector('.workspaceStatus')).toBeTruthy();
-        else expect(document.body.textContent).toContain('Jira connected');
+        else expect(document.querySelector('.openLive')).toBeTruthy();
         const launch=[...document.querySelectorAll('button')].find(b=>b.textContent==='Launch interactive demo');
         await act(async()=>launch.click());
         expect(document.querySelector('h1').textContent).toBe('Overview');
