@@ -6,7 +6,8 @@ import { Icon, Issue, Pages, date } from './Operations';
 function describe(view, item, report) {
     switch (view) {
         case 'attention':
-            return [item.overdue ? 'Overdue maintenance' : 'Flight conflict', report.explanation];
+            return [report.repairs?.length === 1 && report.repairs[0].summary ? report.repairs[0].summary :
+                (item.overdue ? 'Overdue maintenance' : 'Flight conflict'), report.explanation];
         case 'deadlines':
             return [item.overdue ? 'Overdue' : item.late ? 'Projected miss' : 'Due',
                 [date(item.deadline),item.engineer].filter(Boolean).join(' · ')];
@@ -45,7 +46,7 @@ export default function Watch({ watch, reports, select }) {
             <Pages rows={rows} key={view}>{items => items.map(item => {
                 const report = reports.get(item.aircraftId);
                 const [title, detail] = describe(view,item,report);
-                return <div className="watchRow" key={item.key || item.aircraftId}>
+                return <div className="watchRow" data-view={view} key={item.key || item.aircraftId}>
                     <button onClick={() => select(report)}>
                         <strong>{item.aircraftId}</strong>
                         <span>{title}</span><small>{detail}</small><Icon name="Next" size={15}/>

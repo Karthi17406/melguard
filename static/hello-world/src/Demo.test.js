@@ -42,6 +42,7 @@ test('launch without MGD, navigate all nine views, reset and connect',async()=>{
         await act(async()=>new Promise(resolve=>setTimeout(resolve,500)));
         await click('Save pinned set');
         expect(document.body.textContent).toContain('Saved 1 alternatives');
+        await click('Demo controls');
         await click('Reset demo');
         await click('Confirm reset');
         expect(document.querySelector('h1').textContent).toBe('Overview');

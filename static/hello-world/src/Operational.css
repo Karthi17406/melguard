@@ -1,0 +1,103 @@
+/* Scope the operational surfaces to the workbench so onboarding and drawers
+   keep their own layouts. Theme colours follow Jira through the existing tokens. */
+.mg .workbench .content { background:var(--sidebar); gap:16px; padding:16px 20px; }
+.mg .workbench .content :is(.panel.watch,.panel.queue,.panel.impact,.panel.simulationNotice,.panel.library,.panel.planner,#assumptions),
+.mg .workbench .content > section.panel:not(.watch,.queue,.simulationNotice,.library,.planner) {
+    padding:16px; background:var(--card); border:var(--rule); border-radius:8px;
+}
+.mg .workbench .content > details.panel { background:transparent; }
+.mg .workbench .content > .demoNote { line-height:16px; margin-bottom:-4px; }
+.mg header { padding:10px 16px; }
+.mg header .demoBadge { margin-left:auto; padding:4px 8px; border-radius:4px; }
+.mg header .liveSwitch { color:var(--blue); }
+.mg .workbench nav .destination { gap:10px; border-radius:5px; min-height:36px; }
+.mg .destination svg { flex:none; }
+.mg .workbench nav .destination[aria-current] { box-shadow:inset 3px 0 var(--blue); font-weight:650; }
+.mg .workbench nav .groupLabel { font-size:11px; letter-spacing:.6px; text-transform:uppercase; }
+.mg .workbench .tools { gap:8px; }
+.mg .workbench :is(button,input,select) { font-variant-numeric:tabular-nums; }
+.mg .workbench :is(input:not([type=range]),select) { border-color:color-mix(in srgb,var(--muted) 35%,var(--border)); }
+.mg .workbench :is(.scroll,.planScroll,.timeScroll) { border:var(--rule); border-radius:6px; }
+.mg .workbench thead th { background:var(--sidebar); color:var(--muted); }
+.mg .workbench :is(.scroll,.planScroll) tbody tr:hover { background:var(--tint); }
+.mg .workbench .empty { padding:32px 16px; color:var(--muted); }
+.mg .workbench .skeleton > div { background:var(--card); border:var(--rule); }
+.mg .workbench .timeName { background:var(--card); }
+.mg .workbench .timeAxis .ticks { font-variant-numeric:tabular-nums; }
+
+/* Each metric remains a filter with a visible selected state. */
+.mg .workbench .metrics { gap:12px; border:none; overflow:visible; }
+.mg .workbench .metrics .metric {
+    display:grid; grid-template-columns:minmax(0,1fr) auto; grid-template-rows:auto 1fr;
+    gap:8px; padding:16px; border:var(--rule); border-radius:8px; align-items:center;
+}
+.mg .metrics .metric[aria-pressed=true] { background:var(--card); border-color:var(--blue); box-shadow:inset 0 2px var(--blue); }
+.mg .metrics .metric > span { grid-area:1/1; color:var(--muted); }
+.mg .metrics .metric svg { grid-area:1/2; color:var(--tone,var(--blue)); }
+.mg .metrics .metric b { grid-area:2/1/3/3; font-size:30px; line-height:36px; color:var(--tone,var(--ink)); }
+.mg .metrics .metric small { grid-area:2/1/3/3; text-align:right; padding-left:56px; }
+.mg .watch .watchViews { gap:4px; margin:-4px 0 8px; }
+.mg .watchViews button { gap:6px; }
+.mg .watch .watchRow button { padding:12px 8px; gap:12px; }
+.mg .watchRow[data-view=attention] strong { color:var(--ink); font-size:14px; }
+.mg .watchRow[data-view=attention] small { color:var(--red); font-size:13px; }
+.mg .watch .watchRow:last-child button { padding-bottom:4px; }
+.mg .queue .priority { border:var(--rule); border-radius:6px; padding:8px; margin-top:8px; }
+.mg .priority .priorityRow { gap:12px; padding:4px 6px; }
+.mg .priorityRow .delayValue[data-late=true] { color:var(--red); }
+.mg .priorityRow .windowTrack { height:6px; margin-top:8px; }
+.mg .priorityRow .windowTrack b { top:-2px; }
+.mg .priorityRow strong { font-size:14px; }
+.mg .priority > details > summary { font-size:12px; color:var(--blue); }
+@container page (min-width:851px) {
+    .mg .priority .priorityRow { grid-template-columns:132px minmax(0,2fr) 76px 1.15fr 1.15fr 16px; }
+    .mg .watch .watchRow button { grid-template-columns:96px minmax(160px,1fr) 2.4fr 16px; }
+}
+
+/* Use the same emphasis for time lost to flight and maintenance constraints. */
+.mg .workbench .scenarioSplit { gap:16px; }
+.mg .scenarioSplit .impact { gap:12px; }
+.mg .impact .projection { border-top:var(--rule); padding-top:8px; }
+.mg .projection tbody .outcomeRow :is(th,td) { font-weight:650; }
+.mg .projection tbody .outcomeRow td { font-size:15px; }
+.mg .projection tbody td:nth-child(3), .mg .projection thead th:nth-child(3) { background:var(--tint); color:var(--blue); }
+.mg .impactStats { gap:8px; }
+.mg .impactStats span { padding:12px; font-weight:550; line-height:1.5; }
+.mg .scenarioSplit fieldset { margin:4px 0; padding:8px 12px; }
+.mg .scenarioSplit legend { color:var(--blue); font-weight:600; }
+.mg .scenarioSplit .quick { gap:4px; margin:8px 0 4px; }
+.mg .quick button { color:var(--blue); min-height:28px; }
+@container page (min-width:700px) {
+    .mg .projection :is(td,th):not(:first-child) { text-align:right; }
+    .mg .projection :is(td,th) { padding:10px 12px; }
+}
+@container page (max-width:960px) {
+    .mg .workbench .metrics .metric { padding:12px; }
+    .mg .metrics .metric small { grid-area:3/1/4/3; text-align:left; padding:0; }
+    .mg .watch .watchViews button { padding:8px; }
+}
+@container board (max-width:760px) {
+    .mg .workbench .content { padding:12px; gap:12px; }
+    .mg .workbench .metrics { gap:8px; }
+    .mg .workbench .metrics .metric { padding:12px; gap:4px; }
+    .mg .watch .watchViews { gap:0; }
+    .mg .watch .watchRow button { gap:4px; padding-inline:0; }
+    .mg header .logo { display:block; }
+    .mg header { padding:8px; }
+    .mg header .demoBadge { margin:0; }
+    .mg header .liveSwitch { font-size:12px; padding-inline:6px; }
+}
+/* Native date controls reserve space for a locale-specific time and picker. */
+.mg .scenarioSplit input:is([type=datetime-local],[type=number]) {
+    border:var(--rule); padding:5px 8px; background:var(--card);
+}
+.mg .scenarioSplit input[type=datetime-local] { width:194px; max-width:100%; }
+.mg .scenarioSplit label { gap:4px; }
+.mg .projection :is(thead,tbody) { border-color:var(--border); }
+@container page (min-width:640px) and (max-width:909px) {
+    .mg .assumptions fieldset:last-child:nth-child(odd) { grid-column:1/-1; }
+}
+@container board (max-width:760px) {
+    .mg header:has(.demoBadge) h1 { width:auto; order:0; flex:1 1 120px; }
+    .mg header:has(.demoBadge) .appearance { margin-left:auto; }
+}

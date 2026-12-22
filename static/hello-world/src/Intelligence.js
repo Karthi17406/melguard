@@ -89,12 +89,13 @@ export function Priority({ data, fleet, overview, simulate }) {
         {overview && <div className="metrics">
             {[
                 ['', 'Aircraft monitored', counts.total, data.synthetic ? 'Synthetic fleet' : 'Visible in MGD'],
-                ['critical','Critical risks',data.evidence.filter(urgent).length,'Flight or MEL · aircraft'],
+                ['critical','Critical risks',data.evidence.filter(urgent).length,'Flight or MEL conflicts'],
                 ['due','MEL deadlines',data.watch ? due.length : '—','Next '+(data.watch?.deadlineWindowHours || 24)+' h · defects'],
-                ['delayed','Projected delays',data.evidence.filter(delayed).length,'Next flights'],
+                ['delayed','Projected delays',data.evidence.filter(delayed).length,'Upcoming flights'],
             ].map(([key,label,value,hint])=><button key={key} className={'panel metric '+key}
                 aria-pressed={level===key} onClick={()=>{setLevel(key);setQuery('');}}>
                 <span>{label}</span><b>{value}</b><small>{hint}</small>
+                <Icon name={({critical:'Conflicts',due:'MEL Deadline Intelligence',delayed:'Flight Schedule'})[key] || 'Fleet'} size={18}/>
             </button>)}
         </div>}
         {overview && data.watch && <Watch watch={data.watch} reports={reports} select={select}/>}
@@ -109,7 +110,7 @@ export function Priority({ data, fleet, overview, simulate }) {
                 <select aria-label="Priority order" value={sort} onChange={e => setSort(e.target.value)}>
                     <option value="severity">Severity first</option><option value="departure">Next departure</option></select>
             </div>
-            <small className="trackLegend"><i/> Readiness <b/> Departure · 24 h from sync</small>
+            <small className="trackLegend"><i/> Readiness <b/> Departure · 24 h from assessment</small>
             {!rows.length ? <Empty icon="Fleet" title={level || query ? 'No matching aircraft' : 'No aircraft in this view'}>
                 {level || query ? <button onClick={() => {setLevel('');setQuery('');}}>Clear filters</button> : 'Check visible MGD work items and Aircraft IDs.'}
             </Empty> :
@@ -121,7 +122,7 @@ export function Priority({ data, fleet, overview, simulate }) {
                                 {!overview && row.repairs.flatMap(r=>r.parts || []).filter(p=>!p.available).slice(0,1).map(p=>
                                     <small key={p.key}>Required · {p.name || p.key} · ETA {date(p.eta)}</small>)}
                                 {row.warnings.length > 0 && <small>{row.warnings[0]}</small>}</span>
-                            <span className="delayValue"><small>Delay</small>{row.delayMinutes == null ? 'Unknown' :
+                            <span className="delayValue" data-late={row.delayMinutes > 0}><small>Delay</small>{row.delayMinutes == null ? 'Unknown' :
                                 (row.readiness == null ? '≥ ' : '')+Math.ceil(row.delayMinutes)+' min'}</span>
                             <span><small>Ready · UTC</small>{date(row.readiness)}
                                 <RepairWindow report={row} now={data.now}/></span>

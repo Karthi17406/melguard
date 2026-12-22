@@ -127,26 +127,26 @@ function Projection({values,original,simulated}) {
     const breach = r=>r?.completion == null || r.deadline == null ? null : Math.max(0,(r.completion-r.deadline)/60000);
     return <div className="projection">
         <table aria-label="Projected operational impact">
-            <thead><tr><th>Measure</th><th>Original</th><th>Proposed</th><th>Improvement</th></tr></thead>
+            <thead><tr><th>Measure</th><th>Baseline</th><th>Simulated</th><th>Improvement</th></tr></thead>
             <tbody>
-                <tr><th scope="row">Planning risk</th><td data-label="Original"><Badge level={original.severity}/></td>
-                    <td data-label="Proposed"><Badge level={simulated.severity}/></td><td data-label="Improvement">—</td></tr>
+                <tr><th scope="row">Planning risk</th><td data-label="Baseline"><Badge level={original.severity}/></td>
+                    <td data-label="Simulated"><Badge level={simulated.severity}/></td><td data-label="Improvement">—</td></tr>
                 {[...parts(original)].map(([key,part])=><tr key={key}>
                     <th scope="row">ETA · <Issue item={part}/></th>
-                    <td data-label="Original">{date(part.eta)}</td>
-                    <td data-label="Proposed">{date(proposedParts.get(key)?.eta)}</td>
+                    <td data-label="Baseline">{date(part.eta)}</td>
+                    <td data-label="Simulated">{date(proposedParts.get(key)?.eta)}</td>
                     <td data-label="Improvement">—</td></tr>)}
                 {original.repairs.map(r=>{
                     const a = breach(r);
                     const b = breach(simulated.repairs.find(item=>item.key===r.key));
                     const gain = a == null || b == null ? null : a-b;
-                    return <tr key={r.key}><th scope="row">MEL breach · <Issue item={r}/></th>
-                        <td data-label="Original">{minutes(a)}</td><td data-label="Proposed">{minutes(b)}</td>
+                    return <tr className="outcomeRow" key={r.key}><th scope="row">MEL breach · <Issue item={r}/></th>
+                        <td data-label="Baseline">{minutes(a)}</td><td data-label="Simulated">{minutes(b)}</td>
                         <td data-label="Improvement" className={gain>0?'gain':gain<0?'loss':''}>{minutes(gain)}{gain<0 && ' · worse'}</td></tr>;
                 })}
-                {rows.map(([label,key,value,format])=><tr key={key}>
-                <th scope="row">{label}</th><td data-label="Original">{format(before[key])}</td>
-                <td data-label="Proposed">{format(after[key])}</td>
+                {rows.map(([label,key,value,format])=><tr className={key === 'delay' ? 'outcomeRow' : undefined} key={key}>
+                <th scope="row">{label}</th><td data-label="Baseline">{format(before[key])}</td>
+                <td data-label="Simulated">{format(after[key])}</td>
                 <td data-label="Improvement" className={value>0?'gain':value<0?'loss':''}>
                     {format===count ? count(value) : minutes(value)}{value<0 && ' · worse'}
                 </td></tr>)}</tbody>
@@ -223,7 +223,7 @@ function Scenario({ baseline, adjusting, proposal, snapshot, revision }) {
     return <>
         <div className="scenarioSplit" data-adjusting={adjusting}>
         {adjusting && <section className="panel" id="assumptions">
-            <div className="tools"><h2>Inputs · UTC</h2>
+            <div className="tools"><h2>Scenario inputs · UTC</h2>
                 <button onClick={() => setChanges([])}>Reset Scenario</button>
             </div>
             <Assumptions reserve={baseline.resolution?.reserve} report={result?.original || baseline} changes={changes} setChanges={setChanges} now={result?.now || Date.now()}/>

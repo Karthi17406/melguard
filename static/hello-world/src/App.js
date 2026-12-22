@@ -8,9 +8,10 @@ import './App.css';
 import DeadlineIntelligence from './DeadlineIntelligence';
 import Planner from './Planner';
 import Simulator from './Simulator';
-import { Appearance, Navigation, useAppearance } from './Workspace';
+import { Appearance, Menu, Navigation, useAppearance } from './Workspace';
 import './Workspace.css';
 import './Control.css';
+import './Operational.css';
 import Onboarding from './Onboarding';
 
 function Diagnostics({ data }) {
@@ -196,13 +197,16 @@ export function Workspace({open}) {
             <strong className="brand">MELGuard</strong>
             <h1>{tab === 'MEL Deadline Intelligence' ? 'MEL deadlines' : tab}</h1>
             {demo ? <>
-                <strong className="demoBadge">Demo mode · Synthetic aircraft and records</strong>
-                <button disabled={loading} onClick={refresh}>Refresh demo</button>
+                <strong className="demoBadge">Demo mode</strong>
+
                 {confirm ? <>
                     <button onClick={()=>open(createDemo())}>Confirm reset · discard plans and reviews</button>
                     <button onClick={()=>setConfirm(false)}>Cancel</button>
-                </> : <button onClick={()=>setConfirm(true)}>Reset demo</button>}
-                <button onClick={()=>open(live)}>Switch to live Jira workspace</button>
+                </> : <Menu label="Demo controls">
+                    <button disabled={loading} onClick={refresh}>Refresh demo</button>
+                    <button onClick={()=>setConfirm(true)}>Reset demo</button>
+                </Menu>}
+                <button className="liveSwitch" onClick={()=>open(live)}>Switch to live Jira workspace</button>
             </> : <>
             <div className="project"><b>MGD</b>{data?.records.some(r=>r.verifiedDemo) && <span> · Demo data present</span>}</div>
             <div className="connection" role="status">
@@ -222,7 +226,7 @@ export function Workspace({open}) {
         <div className="workbench">
         <Navigation tab={tab} busy={busy} compact={compact} navigate={name=>{setProposal(null);setPlanningId('');navigate(name);}}/>
         <div className="content" key={tab} aria-busy={loading}>
-            {demo && <small>Simulated approvals only · No operational authority. Live Rovo requires a configured Jira workspace and Rovo access.</small>}
+            {demo && <small className="demoNote">Synthetic aircraft and records · Simulated approvals only · Live Rovo requires a configured Jira workspace and Rovo access.</small>}
             {demo && error && <div role="alert">{error.message} <button onClick={refresh}>Retry demo</button></div>}
             {data && !demo && (error || aged) && <div role="alert" className="notice">Data may be outdated. Refresh before making decisions.</div>}
             {data?.changed && !error && <small>Jira records changed · Check saved assumptions and earlier reviews.</small>}
