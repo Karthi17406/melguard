@@ -283,3 +283,41 @@ test('priority filter recovers from empty results and planner window controls re
     await click('Locate');
     expect(find('.eventList')).toBeTruthy();
 });
+
+test('changed Jira snapshot preserves edits and all eight pins while recalculating impact',async()=>{
+    await click('What-If Simulator');
+    await tick(0);
+    await click('Adjust scenario');
+    await click('-1h');
+    await tick(400);
+    for (let i=0;i<8;i++) {
+        await click('Pin alternative');
+        await tick(400);
+    }
+    expect(button('Pin alternative').disabled).toBe(true);
+    const previous = call.mock.calls.at(-1)[1];
+    const updated = records.map(row=>row.key==='MGD-2'?{...row,eta:at(3)}:row);
+    const refreshed = groupAircraft(updated);
+    loadDashboard.mockResolvedValueOnce({...assessment,records:updated,now:now+1000,mapping:[],warnings:[],otherTypes:[],config:{}});
+    call.mockImplementationOnce(async(name,{plans,...input})=>comparePlans(refreshed,input,plans,now+1000,2));
+    await click('Refresh');
+    await tick(400);
+    expect(call).toHaveBeenLastCalledWith('simulate',previous);
+    expect(previous.plans).toHaveLength(8);
+    expect(find('.projection').textContent).toContain('Delay avoided vs proposed schedule · 0 min');
+    expect(document.body.textContent).toContain('Saved evidence changed');
+});
+
+test('historical reviews page past filtered results without offering approval',async()=>{
+    await click('Conflicts');
+    const panel = find('.recommendations');
+    const use = label=>act(async()=>[...panel.querySelectorAll('button')].find(b=>b.textContent===label).click());
+    call.mockResolvedValueOnce({entries:[],nextCursor:'page2'});
+    await use('Check past reviews');
+    call.mockResolvedValueOnce({entries:[{id:'old',at:now,keys:['MGD-1'],outcome:'Previously accepted'}]});
+    await use('Next review page');
+    expect(call).toHaveBeenLastCalledWith('reviewAction',{aircraftId,operation:'history',cursor:'page2'});
+    expect(panel.textContent).toContain('Stale · Previously accepted');
+    expect(panel.textContent).not.toContain('Accept for planning');
+    expect(panel.textContent).not.toContain('Next review page');
+});

@@ -108,6 +108,33 @@ function Warnings({ title, messages }) {
     </div>;
 }
 
+function Projection({values}) {
+    if (!values) return null;
+    const {before,after,resolved,avoided,earlier,bufferChange} = values;
+    const count = n=>n ?? 'Unknown';
+    const delta = key=>before[key] == null || after[key] == null ? null : before[key]-after[key];
+    const rows = [
+        ['Flight delay', 'delay', avoided, minutes],
+        ['Maintenance finish', 'finish', earlier, date],
+        ['Departure buffer', 'buffer', bufferChange, minutes],
+        ['MEL breaches', 'breaches', delta('breaches'), count],
+        ['Conflicts', 'conflicts', delta('conflicts'), count],
+    ];
+    return <div className="projection">
+        <table><caption>Projected impact · Next departure and recorded deadlines</caption>
+            <thead><tr><th>Measure</th><th>Original</th><th>Proposed</th><th>Improvement</th></tr></thead>
+            <tbody>{rows.map(([label,key,value,format])=><tr key={key}>
+                <th scope="row">{label}</th><td data-label="Original">{format(before[key])}</td>
+                <td data-label="Proposed">{format(after[key])}</td>
+                <td data-label="Improvement" className={value>0?'gain':value<0?'loss':''}>
+                    {format===count ? count(value) : minutes(value)}{value<0 && ' · worse'}
+                </td></tr>)}</tbody>
+        </table>
+        <small>Delay avoided vs proposed schedule · {minutes(avoided)} · Matching breaches resolved · {count(resolved)}.
+            Net delay below includes departure shifts. Projections only.</small>
+    </div>;
+}
+
 function Impact({ result }) {
     const [compare,setCompare] = useState(false);
     const { impact, recommendations, simulated } = result;
@@ -118,6 +145,7 @@ function Impact({ result }) {
         <div className="tools"><h2>Scenario impact</h2><Badge level={impact.from}/> → <Badge level={impact.to}/>
             <button onClick={()=>setCompare(true)}>View comparison</button>
         </div>
+        <Projection values={result.projected}/>
         <div className="impactStats">
             <span>Readiness · {impact.minutesSaved == null ? 'Unknown' : impact.minutesSaved === 0 ? 'Unchanged' : hours(Math.abs(impact.minutesSaved)) + (impact.minutesSaved < 0 ? ' lost' : ' saved')}</span>
             <span>Net delay {impact.delayReduction < 0 ? 'increase' : 'reduction'} · {minutes(impact.delayReduction == null ? null : Math.abs(impact.delayReduction))}</span>
@@ -142,7 +170,7 @@ function Impact({ result }) {
     </section>;
 }
 
-function Scenario({ baseline, adjusting, proposal }) {
+function Scenario({ baseline, adjusting, proposal, snapshot, revision }) {
     const [changes,setChanges] = useState(proposal?.plan.changes || []);
     const [plans,setPlans] = useState(proposal?.plans || []);
     const [result,setResult] = useState(null);
@@ -155,6 +183,7 @@ function Scenario({ baseline, adjusting, proposal }) {
         // response after a new edit, reset, aircraft change or navigation.
         let current = true;
         setPending(true);
+        setResult(null);
         setError('');
         const timer = setTimeout(async () => {
             try {
@@ -167,7 +196,7 @@ function Scenario({ baseline, adjusting, proposal }) {
             }
         },changes.length ? 400 : 0);
         return () => { current = false; clearTimeout(timer); };
-    },[aircraftId,changes,plans,retry]);
+    },[aircraftId,changes,plans,retry,snapshot]);
     return <>
         {adjusting && <section className="panel" id="assumptions">
             <div className="tools"><h2>Planning assumptions · UTC</h2>
@@ -176,7 +205,7 @@ function Scenario({ baseline, adjusting, proposal }) {
             <Assumptions reserve={baseline.resolution?.reserve} report={result?.original || baseline} changes={changes} setChanges={setChanges} now={result?.now || Date.now()}/>
             <small>Clear an override to restore the Jira value. A revised ETA at or before now assumes immediate availability.</small>
         </section>}
-        <PlanLibrary aircraftId={aircraftId} plans={plans} setPlans={setPlans} changes={changes} setChanges={setChanges}
+        <PlanLibrary revision={revision} aircraftId={aircraftId} plans={plans} setPlans={setPlans} changes={changes} setChanges={setChanges}
             initialName={proposal?.plan.name} pending={pending || !!error}/>
         {!adjusting && changes.length > 0 && <small>{changes.length} temporary changes applied</small>}
         {(pending || error) && <Warnings title="Jira snapshot" messages={warningMessages(baseline)}/>}
@@ -197,19 +226,23 @@ function Scenario({ baseline, adjusting, proposal }) {
 
 export default function Simulator({ data, selected, select, proposal }) {
     const [adjusting,setAdjusting] = useState(!!proposal);
-    const report = data.evidence.find(item => item.aircraftId === selected) || data.evidence[0];
+    // Keep the current aircraft stable even if a different risk moves to the top.
+    const [initial] = useState(data.evidence[0]?.aircraftId);
+    const report = data.evidence.find(item => item.aircraftId === (selected || initial));
+    const current = report || data.evidence[0];
     return <>
         <section className="panel simulationNotice">
             <div className="tools"><h2>What-If Simulator</h2>
-                {report && <select aria-label="Scenario aircraft" value={report.aircraftId} onChange={e=>select(e.target.value)}>
+                {current && <select aria-label="Scenario aircraft" value={report?.aircraftId || ""} onChange={e=>select(e.target.value)}>
+                    {!report && <option value="">Select visible aircraft</option>}
                     {data.evidence.map(row => <option value={row.aircraftId} key={row.aircraftId}>{row.aircraftId} · {row.model || row.severity}</option>)}
                 </select>}
                 {report && <button className="primary" aria-expanded={adjusting} aria-controls="assumptions"
                     onClick={()=>setAdjusting(!adjusting)}>{adjusting ? 'Hide assumptions' : 'Adjust scenario'}</button>}
             </div>
             <p>Planning simulation only. Results do not constitute aircraft airworthiness certification or dispatch authorization.</p>
-            <small>Only explicitly saved alternatives persist after refresh. Jira records remain unchanged.</small>
+            <small>Save alternatives before leaving this view. Jira records remain unchanged.</small>
         </section>
-        {report ? <Scenario proposal={proposal} adjusting={adjusting} key={report.aircraftId} baseline={report}/> : <Empty icon="Fleet" title="No visible aircraft">Check MGD aircraft IDs and refresh.</Empty>}
+        {report ? <Scenario revision={data.revision} snapshot={data.now} proposal={proposal} adjusting={adjusting} key={report.aircraftId} baseline={report}/> : <Empty icon="Fleet" title="No visible aircraft">Check MGD aircraft IDs and refresh.</Empty>}
     </>;
 }

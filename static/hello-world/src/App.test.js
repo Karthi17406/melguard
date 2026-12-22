@@ -211,3 +211,64 @@ test.each([['Defects','MGD-1'],['Spare Parts','MGD-2'],['Flight Schedule','MGD-3
         expect(find('nav [aria-current]').textContent).toBe(name);
         expect(call).not.toHaveBeenCalledWith('simulate',expect.anything());
     });
+
+test('temporary failures preserve the snapshot but permission loss clears it',async()=>{
+    await act(async()=>root.render(<App/>));
+    loadDashboard.mockRejectedValueOnce(new Error('Timeout'));
+    await click('.primary');
+    expect(find('.metrics')).toBeTruthy();
+    expect(document.body.textContent).toContain('Data may be outdated');
+    loadDashboard.mockRejectedValueOnce(Object.assign(new Error('Denied'),{status:403}));
+    await click('.primary');
+    expect(find('.metrics')).toBeNull();
+});
+
+test('polling skips hidden tabs and coalesces refreshes until changed evidence arrives',async()=>{
+    jest.useFakeTimers();
+    const hidden = jest.spyOn(document,'hidden','get').mockReturnValue(true);
+    try {
+        await act(async()=>root.render(<App/>));
+        await click('[aria-label="Automatic refresh"]');
+        let finish;
+        loadDashboard.mockImplementationOnce(()=>new Promise(resolve=>{finish=resolve;}));
+        act(()=>jest.advanceTimersByTime(600000));
+        expect(loadDashboard).toHaveBeenCalledTimes(1);
+        hidden.mockReturnValue(false);
+        act(()=>document.dispatchEvent(new Event('visibilitychange')));
+        act(()=>jest.advanceTimersByTime(600000));
+        expect(loadDashboard).toHaveBeenCalledTimes(2);
+        await act(async()=>finish({...data,records:records.slice(1)}));
+        expect(document.body.textContent).toContain('Jira records changed');
+    } finally {
+        hidden.mockRestore();
+        jest.useRealTimers();
+    }
+});
+
+test('aircraft graph follows validated dependencies and isolates other aircraft',async()=>{
+    const repair = {key:'MGD-1',parts:[{key:'MGD-2',name:'Sensor',eta:100}],start:100,late:true,
+        prerequisites:['MGD-8','MGD-999'],dependencyGap:true};
+    const report = {...data.evidence[0],keys:['MGD-1','MGD-2','MGD-8'],repairs:[repair,{key:'MGD-8',parts:[]}]};
+    loadDashboard.mockResolvedValueOnce({...data,evidence:[report,...data.evidence.slice(1)]});
+    await act(async()=>root.render(<App/>));
+    await click('nav button[aria-label="Fleet"]');
+    await click('[aria-label="View VT-ABC details"]');
+    await click('.contextGraph > summary');
+    const graph = find('.contextGraph');
+    expect(graph.textContent).toContain('Depends on repair · MGD-8');
+    expect(graph.textContent).not.toMatch(/MGD-999|VT-DEF/);
+    expect(graph.textContent).toContain('MEL deadline unknown');
+    expect(graph.textContent).toContain('Dependency missing');
+    expect(graph.querySelector('a[href$="/MGD-2"]')).toBeTruthy();
+    expect([...graph.querySelectorAll('.loss')].some(n=>n.textContent.includes('Blocks start'))).toBe(true);
+});
+
+test('a missing MGD project offers exact setup guidance without writing Jira data',async()=>{
+    loadDashboard.mockRejectedValueOnce(Object.assign(new Error('Missing project'),{status:404}));
+    await act(async()=>root.render(<App/>));
+    await click('.setupGuide summary');
+    expect(find('.setupGuide').textContent).toContain('Aircraft ID (text)');
+    expect(find('.setupGuide').textContent).toContain('Scheduled Departure');
+    expect(find('.setupGuide').textContent).toContain('24 synthetic issues');
+    expect(find('.failure button').textContent).toBe('Retry');
+});

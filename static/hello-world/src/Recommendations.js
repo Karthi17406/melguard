@@ -1,3 +1,4 @@
+import History from './History';
 import { call } from './jira';
 import React, { useState } from 'react';
 import { date, Issue } from './Operations';
@@ -44,7 +45,41 @@ function Action({item,report,simulate,alternatives,review,busy}) {
     </article>;
 }
 
+function PastReviews({aircraftId}) {
+    const [page,setPage] = useState(null);
+    const [busy,setBusy] = useState(false);
+    const [error,setError] = useState('');
+    async function load(cursor) {
+        setBusy(true);
+        setError('');
+        try {
+            const next = await call('reviewAction',{operation:'history',aircraftId,cursor});
+            setPage({...next,entries:[...(cursor ? page.entries : []),...next.entries].sort((a,b)=>b.at-a.at)});
+        } catch (failure) {
+            setPage(null);
+            setError(failure.message);
+        } finally {
+            setBusy(false);
+        }
+    }
+    return <details>
+        <summary>Historical reviews</summary>
+        <small>Evidence changed. These decisions grant no current approval.</small>
+        <button disabled={busy} onClick={()=>load()}>Check past reviews</button>
+        {error && <p role="alert">{error}</p>}
+        {page && !page.entries.length && <p>No visible historical requests on pages checked.</p>}
+        {page?.entries.map(item=><article key={item.id}>
+            <strong>Stale · {item.outcome}</strong>
+            <small>Requested {date(item.at)} · Plan {item.id.slice(0,8)}</small>
+            {item.decidedAt && <small>Decision recorded {date(item.decidedAt)}</small>}
+            <div className="related">{item.keys.map(key=><Issue key={key} item={{key}}/>)}</div>
+        </article>)}
+        {page?.nextCursor && <button disabled={busy} onClick={()=>load(page.nextCursor)}>Next review page</button>}
+    </details>;
+}
+
 export default function Recommendations({report,simulate}) {
+    const [reasons,setReasons] = useState({});
     const [entries,setEntries] = useState(null);
     const [error,setError] = useState('');
     const [busy,setBusy] = useState(false);
@@ -52,7 +87,7 @@ export default function Recommendations({report,simulate}) {
         setBusy(true);
         setError('');
         try {
-            setEntries(await call('reviewAction',{aircraftId:report.aircraftId,operation,reviewId}));
+            setEntries(await call('reviewAction',{aircraftId:report.aircraftId,operation,reviewId,...(reasons[reviewId] ? {reason:reasons[reviewId]} : {})}));
         } catch (failure) {
             setEntries(null);
             setError(failure.message);
@@ -61,7 +96,9 @@ export default function Recommendations({report,simulate}) {
         }
     }
     const options = report.resolution?.options;
-    if (!options?.length || !simulate) return null;
+    if (!simulate || !options) return null;
+    const past = <PastReviews key={report.aircraftId} aircraftId={report.aircraftId}/>;
+    if (!options.length) return past;
     return <details className="recommendations">
         <summary>Recommended Actions · {options.length}</summary>
         <small>Ranked by urgency, feasibility, net time saved and remaining evidence gaps. Confirm all approvals with your team.</small>
@@ -75,12 +112,16 @@ export default function Recommendations({report,simulate}) {
                 <small>Requested {date(entry.at)}</small>
                 {entry.decidedAt && <small>Decision recorded {date(entry.decidedAt)}</small>}
                 {entry.changes.map(c=><small key={c.key+c.field}>{c.key} · {c.field} · {c.value}</small>)}
+                <History events={entry.history}/>
+                {entry.canReview && <label>Decision reason<input maxLength={300} value={reasons[entry.id] || ''}
+                    onChange={e=>setReasons({...reasons,[entry.id]:e.target.value})}/></label>}
                 {entry.canReview && <div className="tools">
                     <button disabled={busy} onClick={()=>review('accept',entry.id)}>Accept for planning</button>
                     <button disabled={busy} onClick={()=>review('decline',entry.id)}>Decline</button>
                 </div>}
             </article>)}
         </div>}
+        {past}
         {options.map((item,index)=><Action review={review} busy={busy} key={index} item={item} report={report} simulate={simulate}
             alternatives={options.filter(other=>other!==item && other.changes.length).slice(0,8)
                 .map(other=>({name:other.title.slice(0,120),changes:other.changes}))}/>)}

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { view } from '@forge/bridge';
 import { loadDashboard, sections } from './jira';
 import { Analytics, Empty, Fleet, Icon, JiraSite, Records, summarize, tabs } from './Operations';
@@ -16,7 +16,19 @@ function Failure({ error, refresh }) {
     return <section role="alert" className="panel failure">
         <Empty icon="Conflicts" title={denied ? 'Check Jira access and project visibility' :
             config ? 'Check MGD configuration' : 'Unable to load Jira data'}>
-            <p>{error.message}</p><button onClick={refresh}>Retry</button>
+            <p>{error.message}</p>
+            {(denied || config || error.status === 400) && <details className="setupGuide">
+                <summary>First visit? Set up the Jira demo</summary>
+                <p>Use an empty test project with key MGD. If MGD already exists, check Browse Projects access before changing anything.</p>
+                <p>Ask a Jira administrator to add these work types and fields to their Create, Edit and View screens. All three need Aircraft ID (text).</p>
+                <ul>
+                    <li><strong>Aircraft Defect</strong> · Repair Duration (Hours) — number</li>
+                    <li><strong>Spare Part</strong> · Part Name — text, Spare Part ETA — date and time</li>
+                    <li><strong>Upcoming Flight</strong> · Flight Number — text, Scheduled Departure — date and time</li>
+                </ul>
+                <p>Retry, then choose Overview → Load Demo Data. Review 24 synthetic issues before approving creation. Requires project or Jira administration and Create Issues.</p>
+            </details>}
+            <button onClick={refresh}>Retry</button>
         </Empty>
     </section>;
 }
@@ -86,18 +98,34 @@ export default function App() {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
 
+    const flight = useRef(false);
+    const [interval,setIntervalMinutes] = useState(0);
+    const [aged,setAged] = useState(false);
     const refresh = useCallback(async () => {
-        setProposal(null);
+        // A ref closes the gap before React renders a disabled refresh button.
+        if (flight.current) return;
+        flight.current = true;
         setLoading(true);
-        setError(null);
+
         try {
             const result = await loadDashboard();
-            setData({...result,receivedAt:performance.now(),receivedWall:Date.now()});
+            setError(null);
+            setAged(false);
+            const receivedAt = performance.now();
+            setData(previous => {
+                const changed = previous && JSON.stringify(previous.records) !== JSON.stringify(result.records);
+                return {...result,receivedAt,receivedWall:Date.now(),changed,
+                    revision:(previous?.revision || 0) + (changed ? 1 : 0)};
+            });
             // A failed request must leave the last successful timestamp intact.
             setUpdated(result.now);
         } catch (failure) {
+            // Permission or configuration failures must never expose cached records.
+            if ((failure?.status && failure.status < 500 && failure.status !== 429) ||
+                /permission|access|forbidden|visibility|association|ambiguous|sign in/i.test(failure?.message || '')) setData(null);
             setError(failure instanceof Error ? failure : new Error('Forge could not reach Jira. Check your Jira access.'));
         } finally {
+            flight.current = false;
             setLoading(false);
         }
     }, []);
@@ -111,6 +139,33 @@ export default function App() {
         refresh();
     }, [refresh]);
 
+    useEffect(() => {
+        if (!data) return;
+        // Manual mode has no background timer. Recheck freshness on return.
+        if (!interval) {
+            const checkAge = () => setAged(Date.now()-data.receivedWall >= 600000);
+            checkAge();
+            window.addEventListener('focus',checkAge);
+            return () => window.removeEventListener('focus',checkAge);
+        }
+        const age = setTimeout(()=>setAged(true),Math.max(0,data.receivedWall+Math.max(interval,10)*60000-Date.now()));
+        if (busy) return () => clearTimeout(age);
+        let next = data.receivedWall + interval*60000;
+        const check = () => {
+            if (!document.hidden && Date.now() >= next) {
+                next = Date.now()+interval*60000;
+                refresh();
+            }
+        };
+        const timer = setInterval(check,30000);
+        document.addEventListener('visibilitychange',check);
+        return () => {
+            clearTimeout(age);
+            clearInterval(timer);
+            document.removeEventListener('visibilitychange',check);
+        };
+    },[interval,busy,data,refresh]);
+
     return <main className="mg" data-mode={appearance.mode} data-compact={compact}>
         <header>
             <button className="railToggle" aria-label={compact ? 'Expand sidebar' : 'Collapse sidebar'}
@@ -123,20 +178,25 @@ export default function App() {
             <div className="project">Project <b>MGD</b></div>
             <div className="connection" role="status">
                 <span className={loading ? 'loading' : error ? 'failed' : 'connected'}>
-                    {loading ? 'Checking Jira' : error ? 'Jira request failed' : 'Jira connected'}
+                    {loading ? (data ? 'Refreshing' : 'Checking Jira') : error ? 'Refresh failed' : 'Jira connected'}
                 </span>
-                <small>{updated ? 'Updated ' + new Date(updated).toUTCString() : 'No successful sync yet'}</small>
+                <small>{updated ? 'Last synced ' + new Date(updated).toUTCString() : 'No successful sync yet'}</small>
             </div>
+            <button aria-label="Automatic refresh" title="Cycle refresh interval" onClick={()=>setIntervalMinutes(({0:10,10:30,30:5,5:0})[interval])}>
+                {interval ? 'Every '+interval+' min' : 'Manual'}
+            </button>
             <button className="primary" disabled={loading || busy} onClick={refresh}><Icon name="Refresh"/>Refresh</button>
             <Appearance {...appearance}/>
         </header>
         <div className="workbench">
         <Navigation tab={tab} busy={busy} compact={compact} navigate={name=>{setProposal(null);setPlanningId('');navigate(name);}}/>
         <div className="content" key={tab} aria-busy={loading}>
-            {loading ? <div className="skeleton" aria-hidden="true">{Array.from({length:6}, (_,i) => <div key={i}/>)}</div> :
-                error ? <Failure error={error} refresh={refresh}/> :
+            {data && (error || aged) && <div role="alert" className="notice">Data may be outdated. Refresh before making decisions.</div>}
+            {data?.changed && !error && <small>Jira records changed · Check saved assumptions and earlier reviews.</small>}
+            {!data && loading ? <div className="skeleton" aria-hidden="true">{Array.from({length:6}, (_,i) => <div key={i}/>)}</div> :
+                !data && error ? <Failure error={error} refresh={refresh}/> :
                 <JiraSite.Provider value={site}>
-                    <Dashboard data={data} tab={tab} controls={{busy,setBusy,notice,setNotice,refresh,planner,planningId,simulate,aircraft,proposal,setAircraft:id=>{setProposal(null);setAircraft(id);}}} updated={updated}/>
+                    <Dashboard key={tab === 'What-If Simulator' ? tab : data.now} data={data} tab={tab} controls={{busy,setBusy,notice,setNotice,refresh,planner,planningId,simulate,aircraft,proposal,setAircraft:id=>{setProposal(null);setAircraft(id);}}} updated={updated}/>
                 </JiraSite.Provider>}
         </div>
         </div>

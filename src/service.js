@@ -1,4 +1,5 @@
-const {attachReviewIds,review} = require('./review');
+const {privateHistory,digest} = require('./history');
+const {attachReviewIds,review,historicalReviews} = require('./review');
 const { inspectFleet, groupAircraft, normalizeId } = require('../static/hello-world/src/fleet');
 const { deadlines } = require('./deadlines');
 const { assess } = require('./conflict');
@@ -155,7 +156,7 @@ function service({ request, permissions, meta, store, create, read, update, buff
         for (const report of assessment.evidence) {
             const group = groups.get(report.aircraftId);
             report.resolution = resolve(group,report,groups,now,bufferHours);
-            attachReviewIds(report,group);
+            attachReviewIds(report,group,groups);
         }
         assessment.deadlines = deadlines(records,assessment,now);
         assessment.timelines = assessment.evidence.map(report => timeline(groups.get(report.aircraftId),report,now));
@@ -193,12 +194,16 @@ function service({ request, permissions, meta, store, create, read, update, buff
         validate(input);
         const { records } = await snapshot();
         await enrich(records,store);
-        return comparePlans(groupAircraft(records),input,plans,Date.now(),bufferHours);
+        const groups = groupAircraft(records);
+        const result = comparePlans(groups,input,plans,Date.now(),bufferHours);
+        const group = groups.get(input.aircraftId);
+        result.revision = digest([group,bufferHours,group.flights.map(f=>groups.get(f.reserve?.trim().toUpperCase()))]);
+        return result;
     }
 
     // Account ID comes from Forge context, never from the browser. Store only
     // overrides and labels. Recheck every referenced issue on save and load.
-    async function library({aircraftId,plans},accountId) {
+    async function library({aircraftId,plans,cursor},accountId) {
         validate({aircraftId,changes:[]});
         if (!accountId) throw new Error('Sign in to Jira.');
         const key = 'plans-v1-'+accountId+'-'+aircraftId;
@@ -208,15 +213,18 @@ function service({ request, permissions, meta, store, create, read, update, buff
         const valid = entries.filter((plan,i)=>!result.alternatives[i].error);
         if (plans !== undefined) {
             if (valid.length !== entries.length) throw new Error('Remove outdated alternatives before saving.');
-            await store.set(key,valid);
         }
-        return {plans:valid,skipped:entries.length-valid.length};
+        // Do not disclose historical details when a referenced record disappeared.
+        if (!valid.length && entries.length) return {plans:[],skipped:entries.length};
+        const audit = await privateHistory(store,key,accountId,aircraftId,result,valid,plans !== undefined,cursor);
+        return {plans:valid,skipped:entries.length-valid.length,...audit};
     }
 
     async function reviewAction(input,accountId) {
         const data = await dashboard();
         const report = data.evidence.find(item=>item.aircraftId === input.aircraftId);
         if (!report) throw new Error('Aircraft missing or inaccessible.');
+        if (input.operation === 'history') return historicalReviews(store,report,accountId,input.cursor);
         return review(store,report,data.config.canManage,accountId,input);
     }
 

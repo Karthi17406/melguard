@@ -6,7 +6,7 @@ A hydraulic pump arrives in six hours. The repair takes three. Departure is in s
 
 MELGuard brings the defect, required part, flight and deadline into one timeline. In this example, maintenance finishes two hours after departure and one hour past the deadline. Moving the flight alone leaves the maintenance problem unresolved.
 
-[Architecture](#architecture) · [Development setup](#development-setup) · [Demo script](docs/demo-script.md) · [Acceptance and submission](docs/submission.md) · [Release report](docs/readiness.md)
+[Architecture](#architecture) · [Development setup](#development-setup) · [Demo script](docs/demo-script.md) · [Acceptance and submission](docs/submission.md) · [Release report](docs/release.md)
 
 ## The problem
 
@@ -29,6 +29,15 @@ Maintenance planners often have to reconcile separate Jira issues under time pre
 | UNKNOWN | Missing or inconsistent evidence prevents a reliable classification. A proven conflict can still take priority. |
 
 **Human control is mandatory.** Statuses support scheduling decisions. They do not establish airworthiness, determine regulatory compliance, authorize dispatch or extend an MEL deadline. A maintenance deadline is supplied evidence, never inferred from a defect description.
+
+## Connected aviation planning
+
+For Codegeist’s **Apps for Specialized Industries** category, the workflow connects a specific aircraft repair to the part, resource, recorded deadline and departure it can affect. Forge hosts the Jira admin page, runs the calculations and stores private alternatives and review evidence. Jira reads run as the signed-in user. The [release checklist](docs/release.md) separates local evidence from live verification.
+
+- **Synchronization** starts in manual mode. Use the header interval button to cycle through 10, 30 or 5 minutes and back to manual. The setting lasts for this session. Hidden tabs skip automatic reads. Overlapping dashboard reads are suppressed. A temporary failure retains the last successful snapshot with a warning. Access denial clears it. Each successful read recomputes all aircraft, including cross-aircraft reserve choices.
+- **Aircraft context graph** appears inside aircraft evidence. Expand an active repair to inspect validated parts, prerequisites, resources and the next flight. Use the nested keyboard-accessible list to open Jira sources or start a simulation. The tree uses MELGuard relationships, independently of Teamwork Graph.
+- **Projected impact** compares the next departure, repair finish, buffer, recorded deadline misses and conflicts. A conflict counts one affected departure including a tight buffer, plus one per missed deadline. A resolved miss must match both defect and deadline. The delay difference uses each plan’s departure. Net reduction includes any departure shift. Negative improvements mean deterioration. These are forecasts only.
+- **Decision history** appears after saving or loading private alternatives and checking recommendation reviews. The first persisted version creates a planning record. Unsaved edits remain local. New reviews retain the first decision, a pseudonymous actor, UTC time and optional reason. Older entries have no invented history. Recheck outdated assumptions before reuse.
 
 ## Architecture
 
@@ -111,5 +120,15 @@ Use text for identifiers, a numeric duration in hours and Jira date-time fields 
 - Forecasts depend on the visible snapshot. Refresh after edits. An elapsed ETA needs confirmation. Recorded demo dates remain fixed until an approved renewal.
 - Alternative resource times are assumptions. The app does not book facilities, qualify staff or solve fleet-wide rotations.
 - Private saved scenarios persist absolute times. Reloading rechecks current evidence. Validate any past ETA before comparing.
-- Recommendations are rules-based. No Rovo AI, automatic Jira alerts or outbound approval notifications are implemented.
+- Recommendations are rules-based. There are no automatic Jira alerts or outbound approval notifications.
 - Demo loading and renewal can affect real Jira issues. Follow the [approval gates](docs/submission.md) and use an authorized development site.
+
+## Development verification
+
+Forge development 4.11.0 registers the MELGuard Maintenance Assistant with three read-only GET actions for operational context, ETA simulation and private plan comparison. The handlers use authenticated Forge context and the existing Jira reader. Registration and synthetic action tests passed. Live Rovo chat and judge access remain unverified. See the [release report](docs/release.md) for test results, storage compatibility, limitations and production steps.
+
+## Installation and decision history
+
+Start with the [fresh Jira setup and nine-view acceptance guide](docs/acceptance.md). See [Marketplace preparation](docs/marketplace.md) before changing distribution.
+
+The release adds paged history to the existing Forge resolver and KVS architecture. Simulator → Load saved set → Load earlier events follows private batches within the signed-in account and aircraft. Each page reads up to six batches. Recommendations → Historical reviews → Check past reviews scans ten request keys per page, so filtered pages may be empty. Continue with Next review page. Only reviews with recorded attribution to this aircraft and currently visible supporting keys are shown. Stale outcomes are read-only. Requests predating source metadata cannot be safely reconstructed. Current approval checks still require matching evidence and an independent administrator.

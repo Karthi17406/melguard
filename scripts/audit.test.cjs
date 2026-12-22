@@ -54,7 +54,13 @@ function fixture(admin = true,allowPlans = false) {
     };
     const allowed = {havePermission:true};
     const backend = service({request,permissions:async () => ({BROWSE_PROJECTS:allowed,ADMINISTER_PROJECTS:{havePermission:admin}}),
-        store:{get:async key => receipts.get(key),set:allowPlans ? async (key,value)=>receipts.set(key,value) : write,delete:write},create:write,update:write});
+        store:{transact(){
+            const batch = new Map();
+            return {set(k,v){batch.set(k,v);return this;},async execute(){
+                if (!allowPlans) return write();
+                batch.forEach((value,key)=>receipts.set(key,value));
+            }};
+        },get:async key => receipts.get(key),set:allowPlans ? async (key,value)=>receipts.set(key,value) : write,delete:write},create:write,update:write});
     return {backend,issues,writes,now,receipts};
 }
 
@@ -194,4 +200,81 @@ test('request needs current evidence, independent administrator review and no Ji
     issues[0].fields.summary = 'Changed repair';
     await assert.rejects(backend.reviewAction(submit,'owner'),/Evidence changed/);
     assert.deepEqual(writes,[]);
+});
+
+test('assistant reads only caller-visible synthetic records, simulates and lists without mutation',async()=>{
+    const {answer} = require('../src/assistant');
+    const {backend,writes} = fixture();
+    const context = {accountId:'reader'};
+    const input = {aircraftId:'VT-MGA',accountId:'spoofed',operation:'accept'};
+    assert.ok((await answer(backend,'context',input,{})).error);
+    const result = await answer(backend,'context',input,context);
+    assert.equal(result.rows.length,1);
+    assert.ok(result.rows[0].keys.includes('MGD-2'));
+    assert.ok((await answer(backend,'context',{aircraftId:'MISSING'},context)).error);
+    const forecast = await answer(backend,'simulate',{...input,partKey:'MGD-2',
+        eta:new Date(Date.now()+3600000).toISOString()},context);
+    assert.equal(forecast.hypothetical,true);
+    assert.ok(forecast.projected.avoided>0);
+    assert.deepEqual((await answer(backend,'plans',input,context)).alternatives,[]);
+    assert.deepEqual(writes,[]);
+});
+
+test('synthetic assistant forecast reproduces both deadline and flight impacts with verified sources',async()=>{
+    const {answer} = require('../src/assistant');
+    const {backend,now,writes} = fixture();
+    const site = async()=> 'https://example.atlassian.net';
+    const actor = {accountId:'reader'};
+    const input = {aircraftId:'VT-MGA',partKey:'MGD-2',eta:new Date(now+3*3600000).toISOString()};
+    const context = await answer(backend,'context',input,actor,site);
+    const row = context.rows[0];
+    assert.equal(row.repairs[0].parts[0].key,input.partKey);
+    assert.equal((row.repairs[0].completion-row.repairs[0].deadline)/60000,60);
+    assert.ok(row.recommendations.length);
+    assert.ok(context.sources.some(s=>s.url==='https://example.atlassian.net/browse/MGD-2'));
+    const forecast = await answer(backend,'simulate',input,actor,site);
+    const {before,after,resolved} = forecast.projected;
+    assert.deepEqual([before.delay,after.delay,before.breaches,after.breaches,resolved],[120,0,1,0,1]);
+    assert.equal(after.buffer,60);
+    assert.equal(forecast.proposedRisk,'AMBER');
+    assert.equal(forecast.originalDeadlines[0].breachMinutes,60);
+    assert.equal(forecast.proposedDeadlines[0].breachMinutes,0);
+    assert.deepEqual(writes,[]);
+});
+
+test('assistant omits unavailable links and never resolves sources for unauthorized requests',async()=>{
+    const {answer} = require('../src/assistant');
+    const {backend,issues} = fixture();
+    const input = {aircraftId:'VT-MGA',baseUrl:'https://untrusted.invalid'};
+    let reads=0;
+    const site = async()=>{reads++;return 'https://example.atlassian.net';};
+    assert.ok((await answer(backend,'context',input,{},site)).error);
+    assert.equal(reads,0);
+    issues.splice(1,1);
+    const result = await answer(backend,'context',input,{accountId:'reader'},site);
+    assert.ok(!result.sources.some(s=>s.key==='MGD-2'));
+    assert.ok(!JSON.stringify(result).includes('untrusted.invalid'));
+});
+
+test('configured empty synthetic project seeds 24 issues with six fields and no duplicate writes',async()=>{
+    const {seed} = require('../src/demo');
+    const rows = new Map();
+    const store = {get:async key=>rows.get(key),set:async(key,value)=>rows.set(key,value)};
+    const mapping = [[0,2],[0,7,8],[0,10,11]].map((ids,i)=>({
+        id:String(i+1),type:sections[i].type,canLabel:false,
+        fields:ids.map(j=>({...fields[j],writable:true}))
+    }));
+    const issues = [];
+    const create = async fields=>{
+        const id = String(issues.length+1);
+        const issue = {id,key:'MGD-'+id,fields};
+        issues.push(issue);
+        return issue;
+    };
+    const now = Date.now();
+    const load = index=>seed({index,store,create,now,snapshot:{mapping,issues,records:[]}});
+    for(let i=0;i<8;i++) assert.equal((await load(i)).created.length,3);
+    for(let i=0;i<8;i++) assert.equal((await load(i)).skipped,3);
+    assert.equal(issues.length,24);
+    assert.equal(Date.parse(rows.get(keyFor(0,'defect')).deadline),now+8*3600000);
 });

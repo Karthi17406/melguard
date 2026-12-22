@@ -93,3 +93,113 @@ test('review audit preserves first decision and rejects self-review and non-admi
     assert.equal(data.get('decision-'+reviewId).by,'reviewer');
     assert.equal(data.get('request-'+reviewId).by,'author');
 });
+
+test('synthetic refresh recomputes both exposures from the updated ETA',()=>{
+    const read = eta=>evaluate({...group,defects:[{...defect,repairDuration:3}],parts:[{...part,eta:at(eta)}]},now,0);
+    const values = r=>[(r.readiness-now)/3600000,r.delayMinutes,Math.max(0,(r.readiness-r.repairs[0].deadline)/60000)];
+    assert.deepEqual(values(read(6)),[9,120,60]);
+    assert.deepEqual(values(read(3)),[6,0,0]);
+});
+
+test('projected impact distinguishes improvements, deterioration, reset and missing evidence',()=>{
+    const eta = h=>compare([{field:'eta',key:part.key,value:at(h)}]).projected;
+    assert.equal(eta(2).avoided,180);
+    assert.equal(eta(2).resolved,1);
+    assert.equal(eta(2).earlier,240);
+    assert.equal(eta(9).avoided,-180);
+    assert.equal(compare([]).projected.avoided,0);
+    const slot = compare([{field:'departure',key:flight.key,value:at(12)}]);
+    assert.equal(slot.projected.after.breaches,1);
+    assert.equal(slot.projected.resolved,0);
+    const {projectedImpact} = require('../src/impact');
+    const before = slot.original;
+    const other = {...before.repairs[0],key:'OTHER',late:false};
+    assert.equal(projectedImpact(before,{...before,repairs:[other]}).resolved,0);
+    assert.equal(projectedImpact(before,{...before,readiness:null}).avoided,null);
+});
+
+test('private history keeps legacy arrays, orders saves, hides stale evidence and scopes to actor',async()=>{
+    const {privateHistory} = require('../src/history');
+    const data = new Map();
+    const store = {get:async key=>data.get(key),transact(){
+        const writes = new Map();
+        return {set(k,v){writes.set(k,v);return this;},async execute(){writes.forEach((v,k)=>data.set(k,v));}};
+    }};
+    const plans = [{name:'Baseline copy',changes:[]}];
+    const result = compare([],plans);
+    const run = (revision,save=false,actor='one')=>privateHistory(store,'legacy',actor,aircraftId,{...result,revision},plans,save);
+    assert.deepEqual((await run('a')).history,[]);
+    const first = await run('a',true);
+    assert.deepEqual(first.history.map(e=>e.to),['Created','Saved']);
+    assert.deepEqual(data.get('legacy'),plans);
+    assert.equal((await run('b')).stale,true);
+    assert.deepEqual((await run('b')).history,[]);
+    assert.deepEqual((await run('a',false,'two')).history,[]);
+    assert.deepEqual((await run('b',true)).history.map(e=>e.to),['Evidence changed','Saved']);
+});
+
+test('concurrent reviews retain one attributed decision and reason with chronological events',async()=>{
+    const {review,attachReviewIds} = require('../src/review');
+    const report = evaluate(group,now);
+    report.resolution = resolve(group,report,groups,now,2);
+    attachReviewIds(report,group);
+    const values = new Map();
+    const store = {get:async k=>values.get(k),set:async(k,v,options)=>{
+        assert.equal(options.keyPolicy,'FAIL_IF_EXISTS');
+        if (values.has(k)) throw new Error('exists');
+        values.set(k,v);
+    }};
+    const reviewId = report.resolution.options[0].reviewId;
+    const run = (operation,actor)=>review(store,report,true,actor,{reviewId,operation,reason:operation});
+    await Promise.all([run('submit','owner'),run('submit','owner')]);
+    await Promise.all([run('accept','first'),run('decline','second')]);
+    const [entry] = await run('list','viewer');
+    assert.equal(values.size,2);
+    assert.equal(entry.history.length,2);
+    assert.equal(entry.history[0].to,'Submitted');
+    assert.equal(entry.history[1].reason,values.get('decision-'+reviewId).operation);
+    assert.ok(entry.history[1].at>=entry.history[0].at);
+    assert.notEqual(entry.history[1].actor,entry.history[0].actor);
+    assert.notEqual(entry.history[1].id,entry.history[0].id);
+});
+
+test('history pages reach older batches and cannot cross private namespaces',async()=>{
+    const {privateHistory} = require('../src/history');
+    const rows = new Map();
+    const store = {get:async key=>rows.get(key),transact:()=>({
+        set(k,v){rows.set(k,v);return this;},async execute(){}
+    })};
+    const plans = [{name:'Base',changes:[]}];
+    const result = {...compare([],plans),revision:'a'};
+    const run = (save,cursor,actor='owner')=>privateHistory(store,'legacy',actor,aircraftId,result,plans,save,cursor);
+    for(let i=0;i<8;i++) await run(true);
+    const page = await run(false);
+    assert.equal(page.history.length,6);
+    const earlier = await run(false,page.nextCursor);
+    assert.equal(earlier.nextCursor,null);
+    assert.equal(new Set([...earlier.history,...page.history].map(e=>e.id)).size,9);
+    await assert.rejects(run(false,page.nextCursor,'other'),/Reload/);
+    await assert.rejects(run(false,'head'),/Invalid/);
+});
+
+test('past decisions are read-only, scoped to visible sources and never returned as current',async()=>{
+    const {historicalReviews} = require('../src/review');
+    const item = {aircraftId,keys:['MGD-1'],planId:'old',reason:'private',at:1};
+    const store = {query:()=>({
+        where(){return this;},limit(){return this;},cursor(value){assert.equal(value,'next');return this;},
+        async getMany(){return {results:[{key:'request-old',value:{event:item}}]};}
+    }),get:async()=>({operation:'accept',at:2})};
+    const report = {aircraftId,keys:['MGD-1'],resolution:{options:[]}};
+    const run = ()=>historicalReviews(store,report,'viewer','next');
+    const [row] = (await run()).entries;
+    assert.equal(row.stale,true);
+    assert.equal(row.canReview,false);
+    assert.equal(row.outcome,'Previously accepted');
+    assert.equal(row.reason,undefined);
+    report.keys=[];
+    assert.deepEqual((await run()).entries,[]);
+    report.keys=item.keys;
+    report.resolution.options=[{reviewId:'old'}];
+    assert.deepEqual((await run()).entries,[]);
+    await assert.rejects(historicalReviews(store,report,null),/Sign in/);
+});

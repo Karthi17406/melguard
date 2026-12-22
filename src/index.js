@@ -1,3 +1,4 @@
+import { answer } from './assistant';
 import Resolver from '@forge/resolver';
 import api, { route } from '@forge/api';
 import { kvs } from '@forge/kvs';
@@ -78,3 +79,9 @@ register('reviewRenewal', operations.reviewRenewal);
 register('renewDemo', operations.renewDemo);
 
 export const handler = resolver.getDefinitions();
+
+// These handlers expose no resolver dispatch or mutation capability to Rovo.
+const readSite = async ()=>(await jira(route`/rest/api/3/serverInfo`)).baseUrl;
+export const riskContext = (payload,context)=>answer(operations,'context',payload,context,readSite);
+export const forecastEta = (payload,context)=>answer(operations,'simulate',payload,context,readSite);
+export const savedOptions = (payload,context)=>answer(operations,'plans',payload,context,readSite);

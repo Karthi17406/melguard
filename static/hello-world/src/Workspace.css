@@ -138,3 +138,15 @@
     .mg .planScroll table { min-width:0; }
     .mg .planScroll tbody th { display:block; }
 }
+.mg .projection { overflow-x:auto; margin-block:12px; }
+.mg .contextGraph { margin-block:12px; overflow-wrap:anywhere; }
+.mg .contextGraph ul { list-style:none; padding-inline-start:clamp(8px,2vw,18px); margin:0; }
+.mg .contextGraph li { position:relative; padding:4px 0 4px 10px; border-inline-start:1px solid var(--border, currentColor); }
+.mg .contextGraph li::before { content:''; position:absolute; left:0; top:20px; width:9px; border-top:1px solid currentColor; opacity:.45; }
+.mg .contextGraph li details { border:1px solid var(--border, #8793a5); border-radius:5px; padding:6px; }
+.mg .contextGraph summary { cursor:pointer; font-weight:600; }
+.mg .projection .gain { color:var(--green); font-weight:600; }
+.mg .projection .loss, .mg .contextGraph .loss { color:var(--red); font-weight:600; }
+.mg .setupGuide { max-width: 62ch; margin: 12px auto; text-align: left; overflow-wrap: anywhere; }
+.mg .setupGuide summary { cursor: pointer; font-weight: 600; color: var(--blue); }
+.mg .setupGuide li { margin-block: 6px; }

@@ -1,21 +1,32 @@
+import History from './History';
 import React, { useState } from 'react';
 import { call } from './jira';
 import { date } from './Operations';
 import { mins } from './Recommendations';
 
-export function PlanLibrary({aircraftId,plans,setPlans,changes,setChanges,initialName,pending}) {
+export function PlanLibrary({revision,aircraftId,plans,setPlans,changes,setChanges,initialName,pending}) {
     const [name,setName] = useState(initialName || '');
+    const [audit,setAudit] = useState({});
+    const [checked,setChecked] = useState(revision);
+    const outdated = checked !== revision;
     const [message,setMessage] = useState('');
     const [busy,setBusy] = useState(false);
-    async function sync(save) {
+    async function sync(save,cursor) {
         setBusy(true);
         setMessage('');
         try {
-            const data = await call('scenarioLibrary',save ? {aircraftId,plans} : {aircraftId});
+            const data = await call('scenarioLibrary',save ? {aircraftId,plans} : {aircraftId,...(cursor ? {cursor} : {})});
+            if (cursor) {
+                setAudit({...data,history:[...(data.history || []),...audit.history]});
+                return;
+            }
+            setChecked(revision);
+            setAudit(data);
             if (!save) setPlans(data.plans);
             setMessage((save ? 'Saved ' : 'Loaded ')+data.plans.length+' alternatives.'+
                 (data.skipped ? ' Outdated or inaccessible plans were excluded.' : ''));
         } catch (error) {
+            setAudit({});
             setMessage(error.message);
         } finally {
             setBusy(false);
@@ -34,6 +45,9 @@ export function PlanLibrary({aircraftId,plans,setPlans,changes,setChanges,initia
             <button disabled={busy || pending} onClick={()=>sync(true)}>Save pinned set</button>
             <button disabled={busy} onClick={()=>sync(false)}>Load saved set</button>
         </div>
+        {(audit.stale || outdated) && <p role="alert">Saved evidence changed or is unverified. Review before reuse.</p>}
+        <History events={outdated ? [] : audit.history} stale={audit.stale || outdated}/>
+        {!outdated && audit.nextCursor && <button disabled={busy} onClick={()=>sync(false,audit.nextCursor)}>Load earlier events</button>}
         {message && <p role="status">{message}</p>}
         {plans.map((plan,i)=><div className="tools" key={i}>
             <strong>{i+1} · {plan.name}</strong>

@@ -8,11 +8,11 @@ Record a development demonstration using verified demo data. Use the [rehearsal 
 
 **Show** VT-MGA in the planner, with its part, repair, flight and deadline visible. Keep the cursor on the deadline marker.
 
-**Say** “A hydraulic pump is on its way. The repair takes three hours. Our aircraft is scheduled to leave two hours before maintenance can finish. Moving the flight sounds tempting. But would that fix the maintenance problem?”
+**Say** “All aircraft and Jira records in this demo are synthetic. A hydraulic pump is on its way. The repair takes three hours. Our aircraft is scheduled to leave two hours before maintenance can finish. Moving the flight sounds tempting. But would that fix the maintenance problem?”
 
 ### 0:18–0:42 · Establish the evidence
 
-**Show** Overview → Refresh. Open VT-MGA and follow one linked part into Jira. Show the original ETA, then return.
+**Show** Overview → Refresh. Open Fleet → VT-MGA → Aircraft context graph. Expand the blocking dependency and follow one linked part into Jira. Show the original ETA, then return.
 
 **Say** “MELGuard brings maintenance planning into Jira. Here are the defect, the part this repair depends on, and the next flight. Each one traces back to an issue this planner can inspect. The time at the top tells us when the team last checked Jira.”
 
@@ -30,9 +30,9 @@ Record a development demonstration using verified demo data. Use the [rehearsal 
 
 ### 1:31–2:10 · Compare alternatives
 
-**Show** On Expedite delivery choose Compare Alternatives. Show the original and proposed rows plus the rescheduling alternative. Point to net reduction and MEL margin. Set arrival to three hours earlier than the original Jira ETA using the UTC input. Pin it as “Three hours earlier”. Show the synchronized timeline.
+**Show** On Expedite delivery choose Compare Alternatives. Show the original and proposed rows plus the rescheduling alternative. Point to net reduction and MEL margin. Set arrival to three hours earlier than the original Jira ETA using the UTC input. Pin it as “Three hours earlier”. Show the synchronized timeline and projected impact table.
 
-**Say** “Let's compare. Moving the departure beyond the repair makes delay against the new schedule look like zero. But the original slot is still lost, and the repair is still an hour late against its deadline. Now suppose logistics can deliver three hours earlier. With the same repair duration, the work finishes one hour before departure and two hours before the deadline. We've recovered two hours of projected flight delay. The remaining turnaround is still inside our planning buffer, so the aircraft stays amber.”
+**Say** “Let's compare. Moving the departure beyond the repair makes delay against the new schedule look like zero. But the original slot is still lost, and the repair is still an hour late against its deadline. Now suppose logistics can deliver three hours earlier. With the same repair duration, the work finishes one hour before departure and two hours before the deadline. Projected delay falls from 120 minutes to zero. The projected 60-minute deadline breach is resolved. The remaining turnaround is still inside our planning buffer, so the aircraft stays amber.”
 
 ### 2:10–2:34 · Preserve uncertainty
 
@@ -44,7 +44,7 @@ Record a development demonstration using verified demo data. Use the [rehearsal 
 
 **Show** Open Request Approval on a recommendation. Show only the draft, or a previously authorized review with anonymized timestamps. Cut to the architecture diagram.
 
-**Say** “A planner can request an independent review inside MELGuard. Forge runs the calculations and stores the review separately from Jira issues. The team can see what changed in a scenario and what still needs confirmation. Maintenance control retains responsibility. MELGuard never authorizes dispatch.”
+**Say** “A planner can request an independent review inside MELGuard. Forge runs the calculations and stores the review separately from Jira issues. The team can see what changed in a scenario and what still needs confirmation. Maintenance control retains responsibility. MELGuard never authorizes dispatch or certifies airworthiness.”
 
 ### 2:55–3:00 · End card
 

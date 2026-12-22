@@ -1,3 +1,4 @@
+const { projectedImpact } = require('./impact');
 const { simulate, project, validate } = require('./simulation');
 const { metrics } = require('./resolution');
 const { timeline } = require('./timeline');
@@ -18,6 +19,7 @@ function comparePlans(groups,input,plans,now,buffer) {
     const group = groups.get(input.aircraftId);
     const result = simulate(group,input,now,buffer,groups);
     const {original,simulated} = result;
+    result.projected = projectedImpact(original,simulated);
     function row(report,changes) {
         const values = metrics(report);
         const movement = original.flight && report.flight ? (report.flight.departure-original.flight.departure)/60000 : null;

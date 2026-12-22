@@ -47,3 +47,9 @@ Check boxes only after observing the result. Keep screenshots, UTC times and iss
 - [ ] Rehearse the four statuses and check data freshness just before judging. Record the [script](demo-script.md), add captions, verify audio and duration, and test the video link in a signed-out browser.
 - [ ] Complete the submission title, problem, solution, Forge components, limitations, team credits and links. State explicitly that approval is for planning only. Avoid claims of Rovo, automated notifications, dispatch clearance or verified live behavior without evidence.
 - [ ] Obtain owner sign-off, publish only approved materials, submit and retain confirmation. No submission or repository publication has been performed by this validation.
+
+## Final submission gate
+
+Use the [judge setup and verification checklist](acceptance.md) and [Marketplace decision](marketplace.md). The [official rules](https://codegeist2026.devpost.com/rules) specify December 22 at noon Pacific, December 23 at 01:30 IST. Submit English materials, a working external installation link, configuration instructions and a public YouTube demonstration under five minutes. Use permitted assets. Retain access throughout judging. Select Apps for Specialized Industries. Omit unverified bonus claims.
+
+**Project pitch** — Airline maintenance planners can lose a flight slot even when a spare arrives before departure. MELGuard joins Jira records into an explainable repair forecast, separates departure pressure from MEL deadline exposure and compares hypothetical changes before independent planning review. Forge Custom UI hosts the workflow, Forge functions calculate results using caller-visible Jira evidence and Forge KVS stores assumptions and independent decisions.

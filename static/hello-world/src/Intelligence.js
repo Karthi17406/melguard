@@ -1,3 +1,4 @@
+import ContextGraph from './ContextGraph';
 import Recommendations from './Recommendations';
 import React, { useState } from 'react';
 import RenewalReview from './RenewalReview';
@@ -17,6 +18,7 @@ export function Evidence({ report, simulate }) {
     return <section className="panel evidence">
         <h2><Badge level={report.severity}/> {report.model}</h2>
         {simulate && <button className="primary" onClick={() => simulate(report.aircraftId)}>Simulate Scenario</button>}
+        <ContextGraph report={report} simulate={simulate}/>
         <p>{report.explanation}</p>
         <div>Estimated readiness <strong>{readiness == null ? 'Unknown' : date(readiness)}</strong></div>
         {flight ? <div>Next flight · <Issue item={flight}/> {flight.number} · {date(flight.departure)}
