@@ -6,7 +6,7 @@ function checkObject(input, allowed) {
         Object.keys(input).some(key => !allowed.includes(key))) throw new Error('Unsupported scenario input.');
 }
 
-function validate(input) {
+function validate(input, synthetic = false) {
     checkObject(input, ['aircraftId','changes']);
     if (typeof input.aircraftId !== 'string' || input.aircraftId.length > 80 ||
         !/^[A-Z0-9]+(?:-[A-Z0-9]+)*$/.test(input.aircraftId)) throw new Error('Invalid Aircraft ID.');
@@ -15,7 +15,7 @@ function validate(input) {
     for (const change of input.changes) {
         checkObject(change, ['key','field','value']);
         const {key,field,value} = change;
-        if (typeof key !== 'string' || !/^MGD-\d+$/.test(key) ||
+        if (typeof key !== 'string' || !(synthetic ? /^SAMPLE-\d+$/ : /^MGD-\d+$/).test(key) ||
             !['eta','repairDuration','startAfter','engineerAt','hangarAt','departure','replacement'].includes(field) || seen.has(key + field)) {
             throw new Error('Invalid or repeated planning field.');
         }
@@ -135,8 +135,8 @@ function project(group, original, changes, now, bufferHours, groups) {
     return {revised,simulated};
 }
 
-function simulate(group, input, now, bufferHours = 2, groups) {
-    validate(input);
+function simulate(group, input, now, bufferHours = 2, groups, synthetic = false) {
+    validate(input,synthetic);
     if (!group || group.aircraftId !== input.aircraftId) throw new Error('Aircraft missing or inaccessible.');
     const original = evaluate(group,now,bufferHours);
     const {revised,simulated} = project(group,original,input.changes,now,bufferHours,groups);

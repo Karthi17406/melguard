@@ -150,3 +150,11 @@
 .mg .setupGuide { max-width: 62ch; margin: 12px auto; text-align: left; overflow-wrap: anywhere; }
 .mg .setupGuide summary { cursor: pointer; font-weight: 600; color: var(--blue); }
 .mg .setupGuide li { margin-block: 6px; }
+
+.mg .demoBadge {
+    color:var(--blue);
+    background:var(--tint);
+    border-radius:6px;
+    font-size:12px;
+    padding:6px 10px;
+}

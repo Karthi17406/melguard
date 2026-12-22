@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { view } from '@forge/bridge';
-import { loadDashboard, sections } from './jira';
-import { Analytics, Empty, Fleet, Icon, JiraSite, Records, summarize, tabs } from './Operations';
+import { Provider, live, createDemo } from './provider';
+import { sections } from './jira';
+import { Analytics, Fleet, Icon, JiraSite, Records, summarize, tabs } from './Operations';
 import { Demo, Priority, Evidence } from './Intelligence';
 import './App.css';
 import DeadlineIntelligence from './DeadlineIntelligence';
@@ -11,18 +12,6 @@ import { Appearance, Navigation, useAppearance } from './Workspace';
 import './Workspace.css';
 import './Control.css';
 import Onboarding from './Onboarding';
-
-function Failure({ error, refresh }) {
-    const denied = [401,403].includes(error.status);
-    return <section role="alert" className="panel failure">
-        <Empty icon="Conflicts" title={denied ? 'Check Jira access and project visibility' : 'Unable to load Jira data'}>
-            <p>{error.message}</p>
-            <p>{denied ? 'Sign in and ask a Jira administrator to verify Browse Projects and issue access in MGD.' :
-                'Check your connection and retry. If this continues, ask your Jira administrator to check the installation.'}</p>
-            <button onClick={refresh}>Retry</button>
-        </Empty>
-    </section>;
-}
 
 function Diagnostics({ data }) {
     return <details className="panel">
@@ -51,7 +40,7 @@ function Dashboard({ data, updated, tab, controls }) {
             {data.otherTypes.length ? 'Only other work types are visible in MGD: ' + data.otherTypes.join(', ') :
                 'No visible work items in MGD. Check project contents and issue security in Jira.'}</div>}
         {data.records.some(record => !record.aircraftId) && <div className="notice">Items without a valid Aircraft ID are excluded from fleet totals.</div>}
-        {overview && <details className="setupStrip" open={controls.demoSetup || !data.records.length || !!data.config.renewal?.pending || !!controls.notice}>
+        {overview && !data.synthetic && <details className="setupStrip" open={controls.demoSetup || !data.records.length || !!data.config.renewal?.pending || !!controls.notice}>
             <summary>Demo setup{data.config.renewal?.pending ? ' · Renewal incomplete' : !data.records.length ? ' · Project connected' : ''}</summary>
             <Demo records={data.records} config={data.config} {...controls}/>
         </details>}
@@ -64,8 +53,8 @@ function Dashboard({ data, updated, tab, controls }) {
         {tab === 'Fleet' && <Fleet fleet={model.fleet.map(row => ({ ...row, report:reports.get(row.aircraftId) }))}
             details={row => <Evidence simulate={controls.simulate} report={reports.get(row.aircraftId)}/>}/>}
         {index >= 0 && index < sections.length && <Records reports={data.evidence} rows={model.groups[index]} section={sections[index]}/>}
-        <Diagnostics data={data}/>
-        {overview && <details className="secondary"><summary>Ask Rovo</summary>
+        {!data.synthetic && <Diagnostics data={data}/>}
+        {overview && !data.synthetic && <details className="secondary"><summary>Ask Rovo</summary>
             <p>In Jira Chat → Agents, select MELGuard Maintenance Assistant if available.</p>
             <p>“Which deadlines are at risk?” · “Which parts are blocking this repair?”</p>
         </details>}
@@ -74,6 +63,24 @@ function Dashboard({ data, updated, tab, controls }) {
 }
 
 export default function App() {
+    const [source,setSource] = useState(null);
+    const [generation,restart] = useState(0);
+    function open(next) {
+        setSource(next);
+        restart(value=>value+1);
+    }
+    // The initial choice is independent of live Jira discovery. Remounting
+    // the provider also isolates any pending live request from a new demo.
+    if (!source) return <Onboarding launch={()=>open(createDemo())} configure={()=>open(live)}/>;
+    return <Provider.Provider value={source}>
+        <Workspace key={generation} open={open}/>
+    </Provider.Provider>;
+}
+
+export function Workspace({open}) {
+    const source = React.useContext(Provider);
+    const demo = source.synthetic;
+    const [confirm,setConfirm] = useState(false);
     const appearance = useAppearance();
     const [compact,setCompact] = useState(false);
     const [site,setSite] = useState('');
@@ -108,7 +115,7 @@ export default function App() {
         setLoading(true);
 
         try {
-            const result = await loadDashboard();
+            const result = await source.load();
             setError(null);
             setAged(false);
             const receivedAt = performance.now();
@@ -137,16 +144,16 @@ export default function App() {
             flight.current = false;
             setLoading(false);
         }
-    }, []);
+    }, [source]);
 
     useEffect(() => {
-        view.getContext().then(({siteUrl}) => {
+        if (!demo) view.getContext().then(({siteUrl}) => {
             const url = new URL(siteUrl);
             if (url.protocol === 'https:') setSite(url.origin);
         }).catch(() => console.warn('Jira site URL unavailable. Open issues using the Jira bridge.'));
         view.theme.enable().catch(() => console.warn('Jira theme unavailable. Using local theme.'));
         refresh();
-    }, [refresh]);
+    }, [refresh,demo]);
 
     useEffect(() => {
         if (!data) return;
@@ -175,9 +182,8 @@ export default function App() {
         };
     },[interval,busy,data,refresh]);
 
-    if (!data && error?.setupStage) return <main className="mg" data-mode={appearance.mode}>
-        <Onboarding error={error} refresh={refresh} loading={loading} path={setupPath} choose={chooseSetup}/>
-    </main>;
+    if (!demo && !data) return <Onboarding launch={()=>open(createDemo())} configure={refresh}
+        error={error} loading={loading} updated={updated} path={setupPath} choose={chooseSetup}/>;
 
     return <main className="mg" data-mode={appearance.mode} data-compact={compact}>
         <header>
@@ -189,6 +195,15 @@ export default function App() {
             </svg></div>
             <strong className="brand">MELGuard</strong>
             <h1>{tab === 'MEL Deadline Intelligence' ? 'MEL deadlines' : tab}</h1>
+            {demo ? <>
+                <strong className="demoBadge">Demo mode · Synthetic aircraft and records</strong>
+                <button disabled={loading} onClick={refresh}>Refresh demo</button>
+                {confirm ? <>
+                    <button onClick={()=>open(createDemo())}>Confirm reset · discard plans and reviews</button>
+                    <button onClick={()=>setConfirm(false)}>Cancel</button>
+                </> : <button onClick={()=>setConfirm(true)}>Reset demo</button>}
+                <button onClick={()=>open(live)}>Switch to live Jira workspace</button>
+            </> : <>
             <div className="project"><b>MGD</b>{data?.records.some(r=>r.verifiedDemo) && <span> · Demo data present</span>}</div>
             <div className="connection" role="status">
                 <span className={loading ? 'loading' : error ? 'failed' : 'connected'}>
@@ -200,16 +215,20 @@ export default function App() {
                 {interval ? 'Every '+interval+' min' : 'Manual'}
             </button>
             <button className="primary" disabled={loading || busy} onClick={refresh}><Icon name="Refresh"/>Refresh</button>
+            {open && <button disabled={busy} onClick={()=>open(createDemo())}>Launch interactive demo</button>}
+            </>}
             <Appearance {...appearance}/>
         </header>
         <div className="workbench">
         <Navigation tab={tab} busy={busy} compact={compact} navigate={name=>{setProposal(null);setPlanningId('');navigate(name);}}/>
         <div className="content" key={tab} aria-busy={loading}>
-            {data && (error || aged) && <div role="alert" className="notice">Data may be outdated. Refresh before making decisions.</div>}
+            {demo && <small>Simulated approvals only · No operational authority. Live Rovo requires a configured Jira workspace and Rovo access.</small>}
+            {demo && error && <div role="alert">{error.message} <button onClick={refresh}>Retry demo</button></div>}
+            {data && !demo && (error || aged) && <div role="alert" className="notice">Data may be outdated. Refresh before making decisions.</div>}
             {data?.changed && !error && <small>Jira records changed · Check saved assumptions and earlier reviews.</small>}
             {!data && loading ? <div className="skeleton" aria-hidden="true">{Array.from({length:6}, (_,i) => <div key={i}/>)}</div> :
-                !data && error ? <Failure error={error} refresh={refresh}/> :
-                <JiraSite.Provider value={site}>
+                !data && error ? null :
+                <JiraSite.Provider value={demo ? null : site}>
                     <Dashboard key={tab === 'What-If Simulator' ? tab : data.now} data={data} tab={tab} controls={{demoSetup:setupPath === 'demo',busy,setBusy,notice,setNotice,refresh,planner,planningId,simulate,aircraft,proposal,setAircraft:id=>{setProposal(null);setAircraft(id);}}} updated={updated}/>
                 </JiraSite.Provider>}
         </div>

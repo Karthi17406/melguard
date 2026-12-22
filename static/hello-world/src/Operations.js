@@ -69,6 +69,7 @@ function Issue({ item }) {
     // copied. Use the host supplied by Jira for copying and the bridge for clicks.
     const site = React.useContext(JiraSite);
     const [failed, setFailed] = useState(false);
+    if (site === null || item.key.startsWith('SAMPLE-')) return <span>Synthetic · {item.key}</span>;
     const url = '/browse/' + encodeURIComponent(item.key);
     return <><a href={site + url} onClick={event => {
         event.preventDefault();
@@ -212,7 +213,7 @@ export function Records({ rows, section, compact = false, reports=[] }) {
             {report && <div><strong>Aircraft risk · {report.severity}</strong><p>{report.explanation}</p>
                 {report.warnings.map(text=><p key={text} className="operationalWarning">{text}</p>)}
             </div>}
-            <div>Open in Jira · <Issue item={selected}/></div>
+            <div><Issue item={selected}/></div>
         </DetailPanel>}
     </section>;
 }

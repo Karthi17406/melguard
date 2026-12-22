@@ -1,10 +1,11 @@
 import History from './History';
 import React, { useState } from 'react';
-import { call } from './jira';
+import { Provider } from './provider';
 import { date } from './Operations';
 import { mins } from './Recommendations';
 
 export function PlanLibrary({revision,aircraftId,plans,setPlans,changes,setChanges,initialName,pending}) {
+    const {call} = React.useContext(Provider);
     const [name,setName] = useState(initialName || '');
     const [audit,setAudit] = useState({});
     const [checked,setChecked] = useState(revision);
@@ -34,7 +35,7 @@ export function PlanLibrary({revision,aircraftId,plans,setPlans,changes,setChang
     }
     return <section className="panel library">
         <h2>Alternative plans · {plans.length}/8</h2>
-        <small>Saving replaces your private set. Loading replaces pins and recalculates from Jira.</small>
+        <small>Saving replaces your private set. Loading replaces pins and recalculates from the current baseline.</small>
         <div className="tools">
             <input aria-label="Alternative name" placeholder="Alternative name" maxLength={120} value={name} onChange={e=>setName(e.target.value)}/>
             <button disabled={busy || pending || !changes.length || plans.length>=8} onClick={()=>{

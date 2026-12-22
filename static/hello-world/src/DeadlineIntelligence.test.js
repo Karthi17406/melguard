@@ -1,6 +1,6 @@
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import App from './App';
+import { Workspace as App } from './App';
 import { loadDashboard, call, groupAircraft } from './jira';
 import { assess } from '../../../src/conflict';
 import { deadlines } from '../../../src/deadlines';

@@ -41,7 +41,7 @@ export default function Watch({ watch, reports, select }) {
             </button>)}
         </div>
         <small>{description}</small>
-        {!rows.length ? <p role="status">No matching items in this Jira snapshot.</p> :
+        {!rows.length ? <p role="status">No matching items in this snapshot.</p> :
             <Pages rows={rows} key={view}>{items => items.map(item => {
                 const report = reports.get(item.aircraftId);
                 const [title, detail] = describe(view,item,report);

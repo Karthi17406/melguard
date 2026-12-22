@@ -1,17 +1,35 @@
-.mg .welcome.panel {
-    box-sizing:border-box; width:min(760px, 94%); margin:clamp(16px, 5vw, 60px) auto;
-    padding:clamp(16px, 4vw, 36px); border-top:4px solid var(--accent); line-height:1.55;
+.mg.setupPage { background:var(--sidebar); padding:clamp(12px,3vw,32px); }
+.mg .welcome { width:min(100%,840px); margin:0 auto; line-height:1.5; }
+.mg .welcome .productMark, .mg .welcome h2 {
+    display:flex; align-items:center; gap:10px; font-size:17px; font-weight:650;
 }
-.mg .welcome > strong { color:var(--accent); }
-.mg .welcome h1 { font-size:26px; letter-spacing:-.6px; margin:8px 0; }
-.mg .welcome h2 { margin:18px 0 8px; }
-.mg .welcome p { margin:8px 0 12px; }
-.mg .welcomePaths { display:flex; flex-wrap:wrap; gap:10px; margin:20px 0; }
-.mg .welcomePaths button { min-height:40px; flex:1 1 230px; white-space:normal; }
-.mg .welcomePaths [aria-pressed=true] { outline:2px solid var(--focus); outline-offset:2px; }
-.mg .welcome .tools { margin:20px 0 12px; flex-wrap:wrap; }
-.mg .welcomeSample { background:var(--sidebar); padding:16px; border-radius:var(--radius); }
-.mg .welcome .setupGuide { border-top:var(--rule); padding-top:14px; }
+.mg .welcome svg { color:var(--blue); flex:none; }
+.mg .welcome h1 { font-size:clamp(23px,3vw,28px); line-height:1.25; margin:22px 0 18px; }
+.mg .workspaceChoices {
+    display:grid; gap:16px; grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));
+}
+.mg .workspaceOption, .mg .workspaceStatus {
+    background:var(--card); border:1px solid var(--border); border-radius:12px;
+    padding:clamp(16px,2.5vw,24px);
+}
+.mg .workspaceOption { display:flex; flex-direction:column; }
+.mg .workspaceOption p { margin:8px 0 0; color:var(--muted); }
+.mg .workspaceOption ul { list-style:none; padding:0; margin:18px 0 22px; flex:1; }
+.mg .workspaceOption li { display:flex; align-items:baseline; gap:12px; margin:0; }
+.mg .workspaceOption li + li { margin-top:7px; }
+.mg .workspaceOption li::before {
+    content:""; flex:none; width:9px; height:5px; border:solid var(--blue);
+    border-width:0 0 2px 2px; transform:translateY(-3px) rotate(-45deg);
+}
+.mg .welcome button { white-space:normal; height:auto; transition:none; }
+.mg .workspaceOption button { min-height:40px; font-weight:600; border-color:var(--muted); }
+.mg .workspaceOption .launchDemo { color:var(--onAccent); background:var(--blue); border-color:var(--blue); }
+.mg .workspaceOption .launchDemo:enabled:hover { background:color-mix(in srgb,var(--blue) 86%,var(--ink)); }
+.mg .workspaceStatus { margin-top:16px; padding-block:16px; }
+.mg .workspaceStatus h2 { font-size:14px; margin-bottom:4px; }
+.mg .workspaceStatus details { margin:10px 0 0; max-width:none; }
+.mg .workspaceStatus summary { color:var(--blue); font-weight:600; }
+.mg .welcomePaths { display:flex; flex-wrap:wrap; gap:8px; margin:12px 0; }
+.mg .welcomePaths [aria-pressed=true] { border-color:var(--blue); background:var(--tint); }
 .mg .welcome ol { padding-left:20px; }
-.mg .welcome li { margin:16px 0; }
-.mg .welcome li button { margin-bottom:4px; }
+.mg .welcome ol p { margin:4px 0 8px; }

@@ -8,7 +8,7 @@ function Node({label,item,risk,detail,children}) {
         <details>
             <summary className={risk ? 'loss' : ''}>{label}{item && ' · '+item.key}</summary>
             {detail && <div>{detail}</div>}
-            {item && <div>Open in Jira · <Issue item={item}/></div>}
+            {item && <div><Issue item={item}/></div>}
         </details>
         {children && <ul>{children}</ul>}
     </li>;

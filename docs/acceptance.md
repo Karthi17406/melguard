@@ -2,26 +2,28 @@
 
 Open the installation link supplied with the submission as a site administrator. Select a disposable Jira Cloud site, review the permissions and install. As a Jira administrator, open **Settings → Apps → MELGuard**. Use synthetic data only. MELGuard supports planning decisions and cannot authorize dispatch or establish airworthiness.
 
-## Option 1 · Instant synthetic demo
+## Option 1 · Launch interactive demo
 
-**Start here on a fresh site.** No project, work types or custom fields are needed. When MGD is missing or needs configuration, MELGuard opens the welcome screen. A compatible MGD project opens Overview directly.
+Choose **Launch interactive demo** to open Overview with eight synthetic aircraft and 24 records. No MGD project, custom fields or work types are required. All nine views use the same synthetic snapshot. Jira links and writes are disabled.
 
-1. Choose **Set up demo workspace → Preview 24 synthetic records**. The preview calculates risk for eight aircraft without creating Jira issues or saving plans.
-2. Inspect **VT-MGA**. The hydraulic pump is due in six hours and the repair takes three. Completion falls two hours after departure and one hour after the MEL deadline.
-3. Select **Try a 3-hour part ETA**. Projected delay falls from **120 min to 0 min** and the projected MEL breach clears. With the default two-hour buffer, risk remains amber because only one hour remains before departure.
-4. Choose **Reset to 6-hour ETA** to replay the example. Expand **Baseline fleet risks** to see the original fleet assessment.
+1. Explore the VT-MGA dependencies in Fleet, the repair timeline in Maintenance Planner and the countdown in MEL Deadline Intelligence.
+2. Open **What-If Simulator**, select **VT-MGA** and choose **Adjust scenario**. The pump arrives at hour six. A three-hour repair misses departure at hour seven by 120 minutes and the MEL deadline at hour eight by 60 minutes.
+3. Click **-3h** under the pump ETA. Delay and breach fall to zero. Risk stays AMBER because the one-hour turnaround falls short of the two-hour buffer. Try another repair duration or departure to compare projected impact.
+4. Choose **Pin alternative → Save pinned set**. Return to the same aircraft and **Load saved set** to inspect decision history. Changes are proposals and leave the fleet baseline intact.
+5. In Conflicts open a recommendation, request approval and submit it. You can simulate either decision yourself. No person is contacted and no operational authorization is granted.
+6. Choose **Reset demo** and confirm to restart the clock and discard session data. Reloading or switching workspaces also discards saved alternatives and simulated decisions.
 
-The preview runs the planning engine on synthetic inputs. It has no Jira issue links, saved plans, reviews or Rovo access. Use option 2 to test those workflows.
+## Option 2 · Configure workspace
 
-## Option 2 · Guided Jira workspace
+Choose **Configure workspace** at launch or **Switch to live Jira workspace** from the demo. Live Rovo requires a configured Jira workspace and appropriate Rovo access.
 
-Choose **Connect existing Jira project** to check an existing MGD project, or **Set up demo workspace → Create the demo in Jira** for a dedicated test project. Only the key **MGD** is supported. If Jira hides an existing project, ask its administrator to check Browse Projects before creating anything. Resolve sign-in, permission or connection errors before retrying.
+Choose **Connect existing Jira project** to check an existing MGD project, or **Set up a Jira test project → Create the demo in Jira** for a dedicated test project. Only the key **MGD** is supported. If Jira hides an existing project, ask its administrator to check Browse Projects before creating anything. Resolve sign-in, permission or connection errors before retrying.
 
-The checklist links to Jira settings. A Jira administrator configures the project manually. Select **Check Jira setup** after each change to see what still needs attention. Keep contexts, schemes and screens specific to MGD. Reuse compatible fields and work types. Never modify a shared scheme or load synthetic issues into a real maintenance project.
+The checklist links to Jira settings. A Jira administrator configures the project manually. Select **Configure workspace** after each change to see what still needs attention. Keep contexts, schemes and screens specific to MGD. Reuse compatible fields and work types. Never modify a shared scheme or load synthetic issues into a real maintenance project.
 
 1. Use an empty company-managed project with key MGD. If that key already contains real work, choose another site. In Jira administration create the work types below, associate them with the project's work type scheme, configure custom field contexts for MGD and the relevant types, and add them to Create, Edit and View screens. Names must match exactly. Give test users Browse Projects and visibility of all synthetic issues. Demo creation needs Create Issues, renewal needs Edit Issues, and setup requires MGD or Jira administration. The admin page itself requires Jira administration.
 2. Add **Aircraft ID** as single-line text on all three types. For **Aircraft Defect** add **Repair Duration (Hours)** as number. For **Spare Part** add **Part Name** as text and **Spare Part ETA** as date-time. For **Upcoming Flight** add **Flight Number** as text and **Scheduled Departure** as date-time. Add **Maintenance Deadline** as date-time on Aircraft Defect for manual deadlines. See [additional mappings](../PHASE6.md). No custom field IDs should be copied from the developer site.
-3. Choose **Check Jira setup** to open **Overview**. For an existing project, skip demo creation. For a dedicated test project, expand **Demo setup**. On Overview expand Jira mappings and search results. Resolve missing fields, ambiguous Part Name mappings and required fields lacking defaults. Refresh. On a fresh empty project choose Load Demo Data, inspect the eight synthetic groups, leave the optional extra repair off and explicitly approve only the 24 previewed demo issues. Check the Jira search project = MGD against issue keys and counts. Wait for indexing before retrying. Never use creation to renew an existing demo.
+3. Choose **Configure workspace** to open **Overview**. For an existing project, skip demo creation. For a dedicated test project, expand **Demo setup**. On Overview expand Jira mappings and search results. Resolve missing fields, ambiguous Part Name mappings and required fields lacking defaults. Refresh. On a fresh empty project choose Load Demo Data, inspect the eight synthetic groups, leave the optional extra repair off and explicitly approve only the 24 previewed demo issues. Check the Jira search project = MGD against issue keys and counts. Wait for indexing before retrying. Never use creation to renew an existing demo.
 4. For an old demo choose Renew demo schedule. Confirm the preview lists only receipt-backed synthetic issues, matching labels, IDs and types, unchanged links and no blockers. Record keys and old values. Cancel on any mismatch. Approve only if authorized, then refresh and compare the same keys to the preview. Do not edit unrelated records or change dates manually.
 
 ### Verify live functionality

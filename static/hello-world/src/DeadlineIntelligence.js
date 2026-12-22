@@ -140,7 +140,7 @@ function Record({row,now,planner,simulate}) {
             </div>
             <div data-field="Flight / aircraft risk">
                 {row.flight ? <><strong>{row.flight.number || 'Flight unknown'}</strong> <Issue item={row.flight}/></> : 'No future flight'}
-                <small><Badge level={row.schedulingRisk}/> at sync</small>
+                <small><Badge level={row.schedulingRisk}/> at assessment</small>
             </div>
         </div>
         {open && <Evidence row={row} planner={planner} simulate={simulate}/>}

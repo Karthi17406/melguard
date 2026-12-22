@@ -1,11 +1,12 @@
 import History from './History';
-import { call } from './jira';
+import { Provider } from './provider';
 import React, { useState } from 'react';
 import { date, Issue } from './Operations';
 
 export const mins = value => value == null ? 'Unknown' : Number(value.toFixed(2))+' min';
 
 function Action({item,report,simulate,alternatives,review,busy}) {
+    const {synthetic} = React.useContext(Provider);
     const [links,setLinks] = useState(false);
     const [draft,setDraft] = useState(false);
     const {after,changes,approval,condition,gaps} = item;
@@ -30,13 +31,14 @@ function Action({item,report,simulate,alternatives,review,busy}) {
         <div className="tools">
             <button onClick={()=>simulate(report.aircraftId,{plan,plans:[]})}>Preview in Simulator</button>
             <button onClick={()=>simulate(report.aircraftId,{plan,plans:alternatives})}>Compare Alternatives</button>
-            <button aria-expanded={links} onClick={()=>setLinks(!links)}>View Supporting Jira Issues</button>
-            <button aria-expanded={draft} onClick={()=>setDraft(!draft)}>Request Approval</button>
+            <button aria-expanded={links} onClick={()=>setLinks(!links)}>{synthetic ? 'View synthetic records' : 'View Supporting Jira Issues'}</button>
+            <button aria-expanded={draft} onClick={()=>setDraft(!draft)}>{synthetic ? 'Request simulated approval' : 'Request Approval'}</button>
         </div>
         {links && <div className="related">{item.references.map(key=><Issue key={key} item={{key}}/>)}</div>}
         {draft && <div><p>Approval draft · submit to MELGuard only. No Jira updates or notifications.</p>
-            <button disabled={busy} onClick={()=>review('submit',item.reviewId)}>Submit for internal review</button>
+            <button disabled={busy} onClick={()=>review('submit',item.reviewId)}>{synthetic ? 'Simulate submission' : 'Submit for internal review'}</button>
             <textarea aria-label="Approval request draft" rows={7} readOnly onFocus={e=>e.target.select()} value={[
+                synthetic && 'Synthetic exercise · No operational authority',
                 'Review requested from '+approval+' for '+report.aircraftId,item.title,item.cause,item.action,
                 assumptions,condition,...gaps,'Estimated completion '+date(after.completion)+' · MEL margin '+mins(after.margin),
                 'Net delay reduction '+mins(item.reduction),item.references.join(', '),'Planning only. No dispatch authorization.'
@@ -46,6 +48,7 @@ function Action({item,report,simulate,alternatives,review,busy}) {
 }
 
 function PastReviews({aircraftId}) {
+    const {call} = React.useContext(Provider);
     const [page,setPage] = useState(null);
     const [busy,setBusy] = useState(false);
     const [error,setError] = useState('');
@@ -79,6 +82,7 @@ function PastReviews({aircraftId}) {
 }
 
 export default function Recommendations({report,simulate}) {
+    const {call} = React.useContext(Provider);
     const [reasons,setReasons] = useState({});
     const [entries,setEntries] = useState(null);
     const [error,setError] = useState('');

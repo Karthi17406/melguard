@@ -1,6 +1,6 @@
 import { PlanLibrary, Comparison } from './PlanLibrary';
 import React, { useEffect, useState } from 'react';
-import { call } from './jira';
+import { Provider } from './provider';
 import { date, Issue, Empty, DetailPanel } from './Operations';
 import { Badge } from './Intelligence';
 import { TimeGrid } from './Planner';
@@ -192,6 +192,7 @@ function Impact({ result }) {
 }
 
 function Scenario({ baseline, adjusting, proposal, snapshot, revision }) {
+    const {call} = React.useContext(Provider);
     const [changes,setChanges] = useState(proposal?.plan.changes || []);
     const [plans,setPlans] = useState(proposal?.plans || []);
     const [result,setResult] = useState(null);
@@ -217,7 +218,7 @@ function Scenario({ baseline, adjusting, proposal, snapshot, revision }) {
             }
         },changes.length ? 400 : 0);
         return () => { current = false; clearTimeout(timer); };
-    },[aircraftId,changes,plans,retry,snapshot]);
+    },[aircraftId,changes,plans,retry,snapshot,call]);
     const impactVisible = result && !pending && !error;
     return <>
         <div className="scenarioSplit" data-adjusting={adjusting}>
@@ -226,11 +227,11 @@ function Scenario({ baseline, adjusting, proposal, snapshot, revision }) {
                 <button onClick={() => setChanges([])}>Reset Scenario</button>
             </div>
             <Assumptions reserve={baseline.resolution?.reserve} report={result?.original || baseline} changes={changes} setChanges={setChanges} now={result?.now || Date.now()}/>
-            <small>Clear to restore Jira values. Past ETAs assume immediate availability.</small>
+            <small>Clear to restore baseline values. Past ETAs assume immediate availability.</small>
         </section>}
         <div className="resultPane" aria-busy={pending}>
         {!adjusting && changes.length > 0 && <small>{changes.length} temporary changes applied</small>}
-        {(pending || error) && <Warnings title="Jira snapshot" messages={warningMessages(baseline)}/>}
+        {(pending || error) && <Warnings title="Baseline snapshot" messages={warningMessages(baseline)}/>}
         {pending && <div role="status">Recalculating both plans…</div>}
         {error && <div role="alert" className="panel">{error} <button onClick={() => setRetry(n=>n+1)}>Retry</button></div>}
         {!result && pending && <div className="skeleton" aria-hidden="true"><div/><div/></div>}

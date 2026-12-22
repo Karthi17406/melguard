@@ -3,21 +3,21 @@ const { simulate, project, validate } = require('./simulation');
 const { metrics } = require('./resolution');
 const { timeline } = require('./timeline');
 
-function validatePlans(aircraftId, plans) {
+function validatePlans(aircraftId, plans, synthetic = false) {
     if (!Array.isArray(plans) || plans.length > 8) throw new Error('Compare up to eight alternatives.');
     for (const plan of plans) {
         if (!plan || typeof plan.name !== 'string' || !plan.name.trim() || plan.name.length > 120 ||
             Object.keys(plan).some(key=>!['name','changes'].includes(key))) throw new Error('Invalid plan name.');
-        validate({aircraftId,changes:plan.changes});
+        validate({aircraftId,changes:plan.changes},synthetic);
     }
 }
 
 // All rows are evaluated against one caller-visible snapshot and one clock.
 // Never reuse old outcomes when re-opening saved assumptions.
-function comparePlans(groups,input,plans,now,buffer) {
-    validatePlans(input.aircraftId,plans);
+function comparePlans(groups,input,plans,now,buffer,synthetic = false) {
+    validatePlans(input.aircraftId,plans,synthetic);
     const group = groups.get(input.aircraftId);
-    const result = simulate(group,input,now,buffer,groups);
+    const result = simulate(group,input,now,buffer,groups,synthetic);
     const {original,simulated} = result;
     result.projected = projectedImpact(original,simulated);
     function row(report,changes) {

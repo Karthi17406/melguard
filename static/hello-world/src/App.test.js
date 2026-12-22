@@ -1,7 +1,7 @@
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { router } from '@forge/bridge';
-import App from './App';
+import { Workspace as App } from './App';
 import { loadDashboard, call } from './jira';
 import { summarize } from './Operations';
 
@@ -89,9 +89,9 @@ test('shows an empty state and keeps the last sync timestamp when refresh fails'
     loadDashboard.mockRejectedValueOnce(Object.assign(new Error('Forbidden'), { status:403 }));
     await click('.primary');
     expect(find('[role=alert]').textContent).toContain('Check Jira access');
-    expect(find('.connection small').textContent).toBe(updated);
+    expect(find('.workspaceStatus small').textContent).toBe(updated);
     expect(find('.metrics')).toBeNull();
-    await click('.failure button');
+    await click('.workspaceOption:last-child button');
     expect(find('.metrics')).toBeTruthy();
 });
 
@@ -270,7 +270,7 @@ test('a missing MGD project offers exact setup guidance without writing Jira dat
     expect(find('.setupGuide').textContent).toContain('Aircraft ID (text)');
     expect(find('.setupGuide').textContent).toContain('Scheduled Departure');
     expect(find('.setupGuide').textContent).toContain('24 synthetic issues');
-    expect(find('.setupGuide > button').textContent).toBe('Retry');
+    expect(find('.workspaceOption:last-child button').textContent).toBe('Configure workspace');
 });
 
 test('guided demo setup rechecks partial configuration and requires approval after connecting', async () => {
@@ -282,10 +282,10 @@ test('guided demo setup rechecks partial configuration and requires approval aft
     await click('.welcomePaths button');
     await click('.setupGuide li button');
     expect(router.open).toHaveBeenCalledWith('/jira/projects');
-    await click('.welcome .tools button');
+    await click('.workspaceOption:last-child button');
     expect(find('.welcome').textContent).toContain('Missing Aircraft ID');
     expect(find('.setupGuide').open).toBe(true);
-    await click('.welcome .tools button');
+    await click('.workspaceOption:last-child button');
     expect(find('.setupStrip').open).toBe(true);
     expect(find('.metrics')).toBeTruthy();
     expect(call).not.toHaveBeenCalled();
@@ -297,7 +297,7 @@ test('connecting existing MGD performs only a dashboard read', async () => {
     await act(async()=>root.render(<App/>));
     await click('.welcomePaths button:last-child');
     expect(find('.welcome').textContent).toContain('only to project key MGD');
-    await click('.welcome .tools button');
+    await click('.workspaceOption:last-child button');
     expect(find('.metrics')).toBeTruthy();
     expect(call).not.toHaveBeenCalled();
 });
@@ -305,8 +305,8 @@ test('connecting existing MGD performs only a dashboard read', async () => {
 test.each([403,503,404])('HTTP %s outside project discovery never suggests project creation', async status => {
     loadDashboard.mockRejectedValueOnce(Object.assign(new Error('Jira unavailable'),{status}));
     await act(async()=>root.render(<App/>));
-    expect(find('.welcome')).toBeNull();
-    expect(find('.failure').textContent).toContain(status === 403 ? 'Check Jira access' : 'Unable to load Jira data');
+    expect(find('.setupGuide')).toBeNull();
+    expect(find('.workspaceStatus').textContent).toContain(status === 403 ? 'Check Jira access' : 'Unable to load Jira data');
 });
 
 test('verification waits for every demo slot and rechecks on refresh without another write', async () => {

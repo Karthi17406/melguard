@@ -68,6 +68,7 @@ function register(name, run) {
 
 resolver.define('getText', () => 'Hello, world!');
 register('dashboard', operations.dashboard);
+register('interactiveDemo', operations.interactiveDemo);
 register('sampleWorkspace', operations.sampleWorkspace);
 register('get-conflict', payload => operations.getConflict(payload.aircraftId));
 register('saveMapping', payload => operations.saveMapping(payload.fieldId));

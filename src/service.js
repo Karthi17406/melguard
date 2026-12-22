@@ -86,16 +86,33 @@ function configure(mapping, metadata, saved, warnings) {
 }
 
 function service({ request, permissions, meta, store, create, read, update, bufferHours = 2 }) {
-    // This preview has no dependency on Jira or storage. Return only the
-    // calculated summary so synthetic identifiers cannot enter Jira actions.
-    function sampleWorkspace() {
-        const now = Date.now();
+    // Rebuild the fixture for each invocation. The browser can supply a clock
+    // and proposed changes but never a Jira snapshot or a storage key.
+    function syntheticRecords(now) {
         const types = ['Aircraft Defect', 'Spare Part', 'Upcoming Flight'];
-        const records = preview(now).flatMap((rows, index) => rows.map((row, position) => {
+        return preview(now).flatMap((rows, index) => rows.map((row, position) => {
             const id = String(index * 3 + position + 1);
-            return { ...row, id, key:'SAMPLE-' + id, type:types[position], statusCategory:'new',
+            return { ...row, id, key:'SAMPLE-' + id, type:types[position], status:'Open', statusCategory:'new', links:[],
                 ...(position === 0 && { requiresPart:true, partIds:[String(Number(id)+1)] }) };
         }));
+    }
+
+    function interactiveDemo({anchor,scenario}) {
+        const now = Date.now();
+        const start = anchor ?? Math.ceil(now / 60000) * 60000;
+        if (!Number.isSafeInteger(start) || Math.abs(now-start)>86400000) throw new Error('Reset demo to restart the planning clock.');
+        const records = syntheticRecords(start);
+        if (scenario) {
+            const {plans=[],...input} = scenario;
+            validate(input,true);
+            return comparePlans(groupAircraft(records),input,plans,now,bufferHours,true);
+        }
+        return {synthetic:true,anchor:start,records,now,warnings:[],config:{},...analyze(records,now)};
+    }
+
+    function sampleWorkspace() {
+        const now = Date.now();
+        const records = syntheticRecords(now);
         const summarize = rows => assess(groupAircraft(rows), now, bufferHours).evidence.map(report => ({
             aircraftId:report.aircraftId, delay:report.delayMinutes,
             breach:report.repairs.some(repair => repair.late), severity:report.severity,
@@ -165,6 +182,19 @@ function service({ request, permissions, meta, store, create, read, update, buff
         return { ...result, config };
     }
 
+    function analyze(records,now) {
+        const groups = groupAircraft(records);
+        const assessment = assess(groups, now, bufferHours);
+        for (const report of assessment.evidence) {
+            const group = groups.get(report.aircraftId);
+            report.resolution = resolve(group,report,groups,now,bufferHours);
+            attachReviewIds(report,group,groups);
+        }
+        assessment.deadlines = deadlines(records,assessment,now);
+        assessment.timelines = assessment.evidence.map(report => timeline(groups.get(report.aircraftId),report,now));
+        return assessment;
+    }
+
     async function dashboard() {
         const { records, issues, mapping, warnings, otherTypes, config, unavailable } = await snapshot();
         // Jira visibility is user-specific. Compare IDs even on nonempty pages,
@@ -179,15 +209,7 @@ function service({ request, permissions, meta, store, create, read, update, buff
         }
         await enrich(records,store);
         const now = Date.now();
-        const groups = groupAircraft(records);
-        const assessment = assess(groups, now, bufferHours);
-        for (const report of assessment.evidence) {
-            const group = groups.get(report.aircraftId);
-            report.resolution = resolve(group,report,groups,now,bufferHours);
-            attachReviewIds(report,group,groups);
-        }
-        assessment.deadlines = deadlines(records,assessment,now);
-        assessment.timelines = assessment.evidence.map(report => timeline(groups.get(report.aircraftId),report,now));
+        const assessment = analyze(records,now);
         if (config.canManage) config.renewal = await renewalStatus(store);
         return { records, mapping, warnings, otherTypes, config, unavailable, visible:issues.length,
             now, ...assessment };
@@ -266,7 +288,7 @@ function service({ request, permissions, meta, store, create, read, update, buff
         return renew({input,store,snapshot:data,read,update,now:Date.now(),bufferHours});
     }
 
-    return { dashboard, sampleWorkspace, reviewAction, library, getConflict, saveMapping, loadDemo, scenario, reviewRenewal, renewDemo,
+    return { dashboard, interactiveDemo, sampleWorkspace, reviewAction, library, getConflict, saveMapping, loadDemo, scenario, reviewRenewal, renewDemo,
         preview: async () => preview(await store.get(prefix + '-clock') || Date.now()) };
 }
 

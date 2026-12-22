@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
-import { router } from '@forge/bridge';
-import { call } from './jira';
+import { Icon } from './Operations';
+import { useAppearance } from './Workspace';
+import { router, view } from '@forge/bridge';
+
 import './Onboarding.css';
 
 // Keep navigation relative to the current installation. No project configuration
@@ -16,87 +18,88 @@ export function JiraSettings({ path, children }) {
     </>;
 }
 
-function Sample({ sample }) {
-    const [earlier, setEarlier] = useState(false);
-    const baseline = sample.fleet.find(row => row.aircraftId === sample.alternative.aircraftId);
-    const selected = earlier ? sample.alternative : baseline;
-    return <section className="welcomeSample">
-        <strong>Read-only preview · {sample.total} synthetic records · {sample.fleet.length} aircraft</strong>
-        <h2>{selected.aircraftId} · {sample.part}</h2>
-        <p>The repair takes 3 hours. Departure is in 7 hours and the MEL deadline is in 8 hours.</p>
-        <button aria-pressed={earlier} onClick={() => setEarlier(!earlier)}>
-            {earlier ? 'Reset to 6-hour ETA' : 'Try a 3-hour part ETA'}</button>
-        <p role="status"><strong>Projected delay · {selected.delay} min</strong> · {selected.breach ?
-            'Projected MEL breach' : 'No projected MEL breach'} · {selected.severity} risk</p>
-        {earlier && <p>Repair now finishes one hour before departure. Planning buffer · {sample.bufferHours} h.</p>}
-        <details><summary>Baseline fleet risks</summary>
-            {sample.fleet.map(row => <p key={row.aircraftId}>{row.aircraftId} · {row.severity} · {row.delay ?? 'Unknown'} min delay</p>)}
-        </details>
-        <small>Planning example only. No Jira records, saved plans or Rovo access in this preview.</small>
+function statusMessage(error) {
+    if ([401,403].includes(error.status)) return 'Check Jira access. Ask an administrator for permission to browse MGD.';
+    if (error.setupStage === 'project') return 'MGD was not found or is hidden. Check project access before creating it.';
+    if (error.setupStage === 'types') return 'Review the work types assigned to MGD.';
+    if (error.setupStage === 'fields') return 'Check the custom fields and their work type associations in MGD.';
+    return 'Unable to load Jira data. Check your connection and try again.';
+}
+
+function Option({icon,title,description,items,children}) {
+    return <section className="workspaceOption">
+        <h2><Icon name={icon} size={19}/>{title}</h2>
+        <p>{description}</p>
+        <ul>{items.map(item=><li key={item}>{item}</li>)}</ul>
+        {children}
     </section>;
 }
 
-export default function Onboarding({ error, refresh, loading, path, choose }) {
-    const [sample, setSample] = useState(null);
-    const [pending, setPending] = useState(false);
-    const [failed, setFailed] = useState(false);
-    const stage = error.setupStage;
+export default function Onboarding({launch,configure,error,loading,updated,path,choose}) {
+    const appearance = useAppearance();
+    React.useEffect(()=>{
+        view.theme.enable().catch(()=>console.warn('Using local theme.'));
+    },[]);
     const demo = path === 'demo';
-    async function preview() {
-        setPending(true);
-        setFailed(false);
-        try { setSample(await call('sampleWorkspace')); }
-        catch { setFailed(true); }
-        finally { setPending(false); }
-    }
-    return <section className="welcome panel" aria-busy={loading}>
-        <strong>MELGuard · Maintenance planning</strong>
-        <h1>Welcome to MELGuard</h1>
-        <p role="status">{loading ? 'Checking Jira permissions and workspace configuration…' :
-            stage === 'project' ? 'MGD was not found or is hidden from your account. Check access before creating a project.' :
-                'MGD found. ' + error.message}</p>
-        <div className="welcomePaths">
-            <button className="primary" aria-pressed={demo} onClick={() => choose('demo')}>Set up demo workspace</button>
-            <button aria-pressed={path === 'existing'} onClick={() => choose('existing')}>Connect existing Jira project</button>
+    const stage = error?.setupStage;
+    // Only known configuration messages belong in the expandable details.
+    // Never surface HTTP responses, transport errors or stack traces.
+    const detail = ['fields','types'].includes(stage) && !/HTTP|\b[45]\d\d\b|\n/i.test(error.message);
+    return <main className="mg setupPage" data-mode={appearance.mode}>
+      <div className="welcome">
+        <div className="productMark"><Icon name="Fleet" size={21}/>MELGuard</div>
+        <h1>Set up your workspace</h1>
+        <div className="workspaceChoices">
+            <Option icon="Overview" title="Interactive demo"
+                description="Explore a ready-to-use aviation maintenance workspace."
+                items={['8 aircraft','24 synthetic records','All nine modules','No configuration required']}>
+                <button className="launchDemo" onClick={launch}>Launch interactive demo</button>
+            </Option>
+            <Option icon="Maintenance Planner" title="Jira workspace"
+                description="Connect your maintenance project and live records."
+                items={['Live Jira integration','Persistent planning decisions','Rovo Maintenance Assistant']}>
+                <button disabled={loading} onClick={configure}>Configure workspace</button>
+            </Option>
         </div>
-        {demo && <>
-            <h2>Explore without configuring Jira</h2>
-            {sample ? <Sample sample={sample}/> :
-                <button disabled={pending} onClick={preview}>{pending ? 'Calculating…' : 'Preview 24 synthetic records'}</button>}
-            {failed && <p role="alert">Preview unavailable. Try again.</p>}
-        </>}
-        {path === 'existing' && <p>This release connects only to project key <b>MGD</b>. Ask its administrator for Browse Projects and issue access. Connecting is read-only. Skip demo creation.</p>}
-        <div className="tools">
-            <button disabled={loading} onClick={refresh}>{loading ? 'Checking…' : 'Check Jira setup'}</button>
-            <small>{stage === 'project' ? 'Waiting for visible MGD project' :
-                stage === 'types' ? 'Browse access confirmed · Check work types' : 'Browse access and work types confirmed · Check fields'}</small>
-        </div>
-        <details className="setupGuide" open={!!path || stage !== 'project'}>
-            <summary>{demo ? 'Create the demo in Jira' : 'Jira setup checklist'} · Jira administrator</summary>
-            <ol>
-                <li><b>Prepare the maintenance project</b>
-                    <p>Check for MGD first. If available, create a dedicated company-managed project with key MGD. Use only project-specific schemes and screens. Never change a shared scheme.</p>
-                    <JiraSettings path="/jira/projects">Projects</JiraSettings>
-                </li>
-                <li><b>Configure work types</b>
-                    <p>Reuse matching standard types or create Aircraft Defect, Spare Part and Upcoming Flight. Assign all three to the MGD work type scheme.</p>
-                    <JiraSettings path="/secure/admin/ViewIssueTypes.jspa">Work types</JiraSettings>{' '}
-                    <JiraSettings path="/secure/admin/ManageIssueTypeSchemes!default.jspa">Work type schemes</JiraSettings>
-                </li>
-                <li><b>Configure custom fields and screens</b>
-                    <p>Check names and types before creating fields. Limit new contexts to MGD and the listed types. Add fields to their Create, Edit and View screens.</p>
-                    <p>All three · Aircraft ID (text)<br/>
-                    Aircraft Defect · Repair Duration (Hours) (number)<br/>
-                    Spare Part · Part Name (text), Spare Part ETA (date and time)<br/>
-                    Upcoming Flight · Flight Number (text), Scheduled Departure (date and time)</p>
-                    <JiraSettings path="/secure/admin/ViewCustomFields.jspa">Custom fields</JiraSettings>{' '}
-                    <JiraSettings path="/secure/admin/ViewFieldScreens.jspa">Screens</JiraSettings>
-                </li>
-                <li><b>Verify the workspace</b>
-                    <p>Check Jira setup again to open Overview. For a dedicated demo project only, choose Load Demo Data and review 24 synthetic issues. Creation requires separate approval, Create Issues and project or Jira administration.</p>
-                </li>
-            </ol>
-            <button disabled={loading} onClick={refresh}>Retry</button>
-        </details>
-    </section>;
+        {(loading || error) && <section className="workspaceStatus">
+            <h2>Workspace status</h2>
+            <div role={loading ? 'status' : 'alert'}>{loading ? 'Checking project MGD…' : statusMessage(error)}</div>
+            {updated && <small>Last synced {new Date(updated).toUTCString()}</small>}
+            {!loading && detail && <details><summary>Configuration details</summary>{error.message}</details>}
+            {!loading && stage && <>
+                <div className="welcomePaths">
+                    <button aria-pressed={demo} onClick={() => choose('demo')}>Set up a Jira test project</button>
+                    <button aria-pressed={path === 'existing'} onClick={() => choose('existing')}>Connect existing Jira project</button>
+                </div>
+                {path === 'existing' && <p>MELGuard connects only to project key MGD. Check Browse Projects and issue visibility.</p>}
+                <details className="setupGuide" open={!!path}>
+                    <summary>{demo ? 'Create the demo in Jira' : 'Jira setup checklist'} · Jira administrator</summary>
+                    <ol>
+                        <li><b>Prepare the maintenance project</b>
+                            <p>Check access first. If MGD is absent, create a company-managed project with that key. Keep schemes and screens project-specific.</p>
+                            <JiraSettings path="/jira/projects">Projects</JiraSettings>
+                        </li>
+                        <li><b>Configure work types</b>
+                            <p>Reuse matching standard types or create Aircraft Defect, Spare Part and Upcoming Flight. Assign all three to the MGD work type scheme.</p>
+                            <JiraSettings path="/secure/admin/ViewIssueTypes.jspa">Work types</JiraSettings>{' '}
+                            <JiraSettings path="/secure/admin/ManageIssueTypeSchemes!default.jspa">Work type schemes</JiraSettings>
+                        </li>
+                        <li><b>Configure custom fields and screens</b>
+                            <p>Check names and types before creating fields. Limit new contexts to MGD and the listed types. Add fields to their Create, Edit and View screens.</p>
+                            <p>All three · Aircraft ID (text)<br/>
+                            Aircraft Defect · Repair Duration (Hours) (number)<br/>
+                            Spare Part · Part Name (text), Spare Part ETA (date and time)<br/>
+                            Upcoming Flight · Flight Number (text), Scheduled Departure (date and time)</p>
+                            <JiraSettings path="/secure/admin/ViewCustomFields.jspa">Custom fields</JiraSettings>{' '}
+                            <JiraSettings path="/secure/admin/ViewFieldScreens.jspa">Screens</JiraSettings>
+                        </li>
+                        <li><b>Verify the workspace</b>
+                            <p>Choose Configure workspace again to open Overview. For a dedicated demo project only, choose Load Demo Data and review 24 synthetic issues. Creation requires separate approval, Create Issues and project or Jira administration.</p>
+                        </li>
+                    </ol>
+                </details>
+            </>}
+        </section>}
+      </div>
+    </main>;
 }

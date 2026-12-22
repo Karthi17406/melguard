@@ -182,7 +182,7 @@ export function TimeGrid({ rows, now, open, simulate, paired = false }) {
             {inspected.event.key && <Issue item={inspected.event}/>}
             <Evidence report={inspected.row.report}/>
         </DetailPanel>}
-        <small className="timeHint" role="status">{hint || 'Select an activity for details. Expand a row for exact UTC times and Jira links.'}</small>
+        <small className="timeHint" role="status">{hint || 'Select an activity for details. Expand a row for exact UTC times and records.'}</small>
     </>;
 }
 

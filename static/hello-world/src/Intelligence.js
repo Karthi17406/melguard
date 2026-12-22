@@ -88,7 +88,7 @@ export function Priority({ data, fleet, overview, simulate }) {
     return <>
         {overview && <div className="metrics">
             {[
-                ['', 'Aircraft monitored', counts.total, 'Visible in MGD'],
+                ['', 'Aircraft monitored', counts.total, data.synthetic ? 'Synthetic fleet' : 'Visible in MGD'],
                 ['critical','Critical risks',data.evidence.filter(urgent).length,'Flight or MEL · aircraft'],
                 ['due','MEL deadlines',data.watch ? due.length : '—','Next '+(data.watch?.deadlineWindowHours || 24)+' h · defects'],
                 ['delayed','Projected delays',data.evidence.filter(delayed).length,'Next flights'],
@@ -128,7 +128,7 @@ export function Priority({ data, fleet, overview, simulate }) {
                             <span><small>{row.flight?.number || 'Next departure'}</small>{date(row.flight?.departure)}</span>
                             <Icon name="Next"/>
                         </button>
-                        <details><summary>Times and Jira links</summary>
+                        <details><summary>Times and records</summary>
                         {row.repairs.filter(r=>r.overdue || r.late).map(r=><small key={r.key} className="criticalText">
                             {r.key} · {r.overdue ? 'Overdue' : 'Projected miss'} · {date(r.deadline)}
                         </small>)}
