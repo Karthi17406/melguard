@@ -325,3 +325,28 @@ test('verification waits for every demo slot and rechecks on refresh without ano
     expect(find('.demo').textContent).toContain('Workspace verified · 24 synthetic issues visible');
     expect(call).toHaveBeenCalledTimes(9);
 });
+
+test('missing manual deadline remains discoverable with an established flight risk', async () => {
+    // A flight delay and an incomplete MEL assessment can coexist. Neither
+    // the data-quality filter nor the severity selector may hide that fact.
+    const evidence = data.evidence.map((row,i) => i ? row : {
+        ...row, aircraftId:'TEST-MG01',warnings:['Missing or invalid maintenance deadline.'],
+    });
+    loadDashboard.mockResolvedValueOnce({...data,evidence});
+    await act(async()=>root.render(<App/>));
+    for (const tab of ['Overview','Conflicts']) {
+        await click('nav button[aria-label="'+tab+'"]');
+        expect(find('.queue .tools button').textContent).toBe('Incomplete · 2');
+        await click('.queue .tools button');
+        expect(document.querySelectorAll('.priorityRow')).toHaveLength(2);
+        expect(find('.priorityRow').textContent).toContain('TEST-MG01');
+        expect(find('.priorityRow .RED')).toBeTruthy();
+        const severity = find('select[aria-label="Severity"]');
+        await act(async()=>{
+            severity.value='UNKNOWN';
+            severity.dispatchEvent(new Event('change',{bubbles:true}));
+        });
+        expect(document.querySelectorAll('.priorityRow')).toHaveLength(1);
+        expect(find('.priorityRow').textContent).toContain('VT-GHI');
+    }
+});

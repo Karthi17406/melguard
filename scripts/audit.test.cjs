@@ -302,3 +302,119 @@ test('onboarding preview computes the synthetic ETA alternative without Jira or 
     const original = sample.fleet.find(row => row.aircraftId === 'VT-MGA');
     assert.deepEqual([original.delay,original.breach,sample.alternative.delay,sample.alternative.breach],[120,true,0,false]);
 });
+
+// Exercise ordinary Jira records through project discovery, field association,
+// pagination and service validation. Replace every seeded row and clear KVS
+// before the first read so no demo receipt can supply a deadline or part link.
+function manualWorkspace() {
+    const app = fixture(true,true);
+    app.receipts.clear();
+    const at = hours => new Date(app.now + hours*3600000).toISOString();
+    const record = (number,type,summary,values) => ({
+        id:String(number),key:'MGD-'+number,
+        fields:{summary,issuetype:{id:type},status:{name:'Open',statusCategory:{key:'new'}},
+            customfield_10100:'TEST-MG01',...values},
+    });
+    const part = record(721,'2','Hydraulic pump',{customfield_10107:'Hydraulic pump',customfield_10108:at(5)});
+    const defect = record(734,'1','Pump leak',{customfield_10102:3,customfield_10103:at(10),
+        issuelinks:[{type:{name:'Blocks',inward:'is blocked by'},inwardIssue:{key:part.key}}]});
+    const flight = record(756,'3','TMG01',{customfield_10110:'TMG01',customfield_10111:at(7)});
+    app.issues.splice(0,app.issues.length,part,defect,flight);
+    return {...app,part,defect,flight,at};
+}
+
+test('manual Blocks link drives the planner, MEL margin, ranking and refreshed departure',async()=>{
+    const {backend,flight,at,writes}=manualWorkspace();
+    for (const [departure,expected] of [[7,60],[7.5,30]]) {
+        flight.fields.customfield_10111=at(departure);
+        const data=await backend.dashboard();
+        const [r]=data.evidence;
+        const [row]=data.deadlines.rows;
+        assert.equal(data.records.some(item=>item.verifiedDemo),false);
+        assert.equal(data.counts.total,1);
+        assert.equal(r.aircraftId,'TEST-MG01');
+        assert.deepEqual([r.repairs[0].start,r.readiness],[Date.parse(at(5)),Date.parse(at(8))]);
+        assert.deepEqual([r.delayMinutes,r.bufferMinutes,r.bufferHours,r.severity],[expected,-expected,2,'RED']);
+        assert.deepEqual([row.source,row.status,row.margin,row.flightMargin],['Jira','APPROACHING',7200000,-expected*60000]);
+        const delay=data.timelines[0].events.find(event=>event.kind==='delay');
+        assert.deepEqual([delay.at,delay.end],[Date.parse(at(departure)),r.readiness]);
+        const [first,second]=r.resolution.options;
+        assert.equal(first.title,'Escalate to maintenance control');
+        assert.equal(second.title,'Expedite delivery · MGD-721');
+        assert.equal(second.reduction,expected);
+        assert.match(second.cause,/MGD-721 pending delivery/);
+    }
+    assert.deepEqual(writes,[]);
+});
+
+test('manual alternatives recalculate, save privately and require a separate reviewer',async()=>{
+    const {backend,at,issues,writes}=manualWorkspace();
+    const original=structuredClone(issues);
+    const aircraftId='TEST-MG01';
+    const changes=[{key:'MGD-721',field:'eta',value:at(3)}];
+    const result=await backend.scenario({aircraftId,changes});
+    assert.deepEqual(result.comparison.map(row=>[row.completion,row.delay,row.margin,row.status]),
+        [[Date.parse(at(8)),60,120,'RED'],[Date.parse(at(6)),0,240,'AMBER']]);
+    assert.equal(result.simulated.bufferMinutes,60);
+    assert.equal(result.recommendations[0].latest,Date.parse(at(4)));
+    const plans=[{name:'Earlier delivery',changes}];
+    await backend.library({aircraftId,plans},'owner');
+    assert.deepEqual((await backend.library({aircraftId},'owner')).plans,plans);
+    assert.deepEqual((await backend.library({aircraftId},'other')).plans,[]);
+    const option=(await backend.dashboard()).evidence[0].resolution.options[1];
+    const input={aircraftId,reviewId:option.reviewId};
+    await backend.reviewAction({...input,operation:'submit'},'owner');
+    const accept={...input,operation:'accept'};
+    await assert.rejects(backend.reviewAction(accept,'owner'),/different/);
+    const [decision]=await backend.reviewAction(accept,'reviewer');
+    assert.equal(decision.state,'Accepted for planning');
+    assert.deepEqual(decision.history.map(event=>event.to),['Submitted','Approved']);
+    assert.deepEqual(issues,original);
+    assert.deepEqual(writes,[]);
+});
+
+test('manual incomplete inputs never invent an arrival, readiness or deadline',async()=>{
+    const {backend,part,defect,at}=manualWorkspace();
+    for(const eta of [null,'invalid','2026-02-30T13:00:00Z','2026-12-23T10:00']) {
+        part.fields.customfield_10108=eta;
+        const [r]=(await backend.dashboard()).evidence;
+        assert.deepEqual([r.repairs[0].start,r.readiness,r.delayMinutes,r.severity],[null,null,null,'UNKNOWN']);
+    }
+    part.fields.customfield_10108=at(5);
+    delete defect.fields.customfield_10103;
+    const data=await backend.dashboard();
+    const [deadline]=data.deadlines.rows;
+    assert.deepEqual([deadline.status,deadline.margin,deadline.source],['UNKNOWN',null,'Unavailable']);
+    assert.equal(data.evidence[0].delayMinutes,60);
+    defect.fields.issuelinks=[];
+    const [unlinked]=(await backend.dashboard()).evidence;
+    assert.equal(unlinked.repairs[0].dependencyGap,true);
+    assert.equal(unlinked.readiness,null);
+    assert.equal(unlinked.repairs[0].parts.length,0);
+});
+
+test('shared manual registration groups parallel defects without duplicating the part',async()=>{
+    const {backend,part,defect,issues,at}=manualWorkspace();
+    const another=structuredClone(defect);
+    another.key='MGD-809';
+    another.id='809';
+    another.fields.customfield_10100=' test-mg01 ';
+    another.fields.customfield_10102=4;
+    issues.push(another);
+    part.fields.customfield_10108=at(8);
+    const data=await backend.dashboard();
+    const [r]=data.evidence;
+    assert.equal(data.counts.total,1);
+    assert.equal(r.repairs.length,2);
+    assert.equal(data.deadlines.rows.length,2);
+    assert.equal(data.records.filter(row=>row.type==='Spare Part').length,1);
+    assert.deepEqual([r.readiness,r.delayMinutes,r.resolution.before.margin],[Date.parse(at(12)),300,-120]);
+    assert.equal(r.resolution.options.filter(o=>o.title.startsWith('Expedite delivery')).length,1);
+});
+
+test('manual project without Browse Projects denies reads before any issue request',async()=>{
+    const app=service({permissions:async()=>({BROWSE_PROJECTS:{havePermission:false}}),
+        request:async()=>assert.fail('Unexpected Jira read')});
+    await assert.rejects(app.dashboard(),{status:403});
+    await assert.rejects(app.scenario({aircraftId:'TEST-MG01',changes:[]}),{status:403});
+});

@@ -7,7 +7,7 @@ import Watch from './Watch';
 import { call } from './jira';
 import { Icon, Empty, Issue, Pages, Drawer, date } from './Operations';
 
-const labels = { RED:'Flight conflicts', AMBER:'Maintenance risks', UNKNOWN:'Incomplete data', GREEN:'No detected conflicts' };
+const labels = { RED:'Flight conflicts', AMBER:'Maintenance risks', UNKNOWN:'Unknown risk', GREEN:'No detected conflicts' };
 
 export function Badge({ level }) {
     return <span className={'badge ' + level}>{level}</span>;
@@ -73,7 +73,10 @@ export function Priority({ data, fleet, overview, simulate }) {
     const due = data.watch?.deadlines.filter(item=>item.deadline >= data.now) || [];
     const urgent = row=>row.severity === 'RED' || row.repairs.some(r=>r.overdue || r.late);
     const delayed = row=>row.delayMinutes > 0;
+    // A known flight conflict takes precedence over a missing deadline in
+    // the risk engine. Count evidence gaps independently of that severity.
     const filters = {
+        incomplete:row=>row.severity === 'UNKNOWN' || row.warnings.length > 0,
         critical:urgent,
         due:row=>due.some(item=>item.aircraftId===row.aircraftId),
         delayed,
@@ -102,10 +105,11 @@ export function Priority({ data, fleet, overview, simulate }) {
         <section className="panel queue">
             <div className="tools">
                 <h2>{overview ? 'Fleet priority' : 'Active exceptions'}</h2>
-                <button onClick={() => {setLevel('UNKNOWN');setQuery('');}}>Incomplete · {counts.UNKNOWN}</button>
+                <button onClick={() => {setLevel('incomplete');setQuery('');}}>Incomplete · {data.evidence.filter(filters.incomplete).length}</button>
                 <label><Icon name="Search"/><input type="search" aria-label="Search priority list" placeholder="Aircraft, flight, issue" value={query} onChange={e => setQuery(e.target.value)}/></label>
                 <select aria-label="Severity" value={level} onChange={e => setLevel(e.target.value)}>
                     <option value="">All severities</option>
+                    <option value="incomplete">Incomplete data</option>
                     {overview && <><option value="critical">Critical risks</option><option value="due">Upcoming MEL</option><option value="delayed">Projected delays</option></>}{levels.map(key => <option key={key}>{key}</option>)}</select>
                 <select aria-label="Priority order" value={sort} onChange={e => setSort(e.target.value)}>
                     <option value="severity">Severity first</option><option value="departure">Next departure</option></select>
