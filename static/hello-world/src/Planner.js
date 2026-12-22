@@ -203,7 +203,7 @@ export default function Planner({ data, model, simulate, initialAircraft='' }) {
     },[selected]);
     return <section className={'panel planner'+(wide ? ' expanded' : '')}>
         <div className="tools">
-            <h2>Maintenance Planner</h2>
+            <h2>Schedule · UTC</h2>
             <label><Icon name="Search"/><input type="search" aria-label="Find aircraft" placeholder="Aircraft or activity" value={query} onChange={e => setQuery(e.target.value)}/></label>
             <select aria-label="Planner severity" value={level} onChange={e => setLevel(e.target.value)}>
                 <option value="">All severities</option>{['RED','AMBER','UNKNOWN','GREEN'].map(value => <option key={value}>{value}</option>)}</select>
@@ -230,10 +230,13 @@ function PlanOverview({ rows, board, inspect }) {
         {groups.map(group=>{
             const items = rows.filter(row=>!board || row.severity===group);
             return <section key={group}>
-                <h3>{group} · {items.length}</h3>
+                <h3 className={board ? group : undefined}>{group} · {items.length}</h3>
                 {items.map(row=><button key={row.aircraftId} onClick={()=>inspect(row)}>
                     <strong>{row.aircraftId}</strong><Badge level={row.severity}/>
-                    <span>{row.report?.explanation}</span>
+                    <span>{row.report?.explanation}
+                        {row.report?.repairs.map(r=><small key={r.key}>{r.key} · {r.duration == null ? 'Duration unknown' : r.duration+' h'}
+                            {r.prerequisites?.length>0 && ' · After '+r.prerequisites.join(', ')}</small>)}
+                    </span>
                     <small>Ready · {row.report?.readiness == null ? 'Unknown' : date(row.report.readiness)}</small>
                     {row.report?.repairs.filter(r=>r.overdue || r.late).map(r=>
                         <span className="criticalText" key={r.key}>{r.key} · {r.overdue ? 'Overdue' : 'Projected miss'}</span>)}

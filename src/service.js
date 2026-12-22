@@ -86,8 +86,36 @@ function configure(mapping, metadata, saved, warnings) {
 }
 
 function service({ request, permissions, meta, store, create, read, update, bufferHours = 2 }) {
+    // This preview has no dependency on Jira or storage. Return only the
+    // calculated summary so synthetic identifiers cannot enter Jira actions.
+    function sampleWorkspace() {
+        const now = Date.now();
+        const types = ['Aircraft Defect', 'Spare Part', 'Upcoming Flight'];
+        const records = preview(now).flatMap((rows, index) => rows.map((row, position) => {
+            const id = String(index * 3 + position + 1);
+            return { ...row, id, key:'SAMPLE-' + id, type:types[position], statusCategory:'new',
+                ...(position === 0 && { requiresPart:true, partIds:[String(Number(id)+1)] }) };
+        }));
+        const summarize = rows => assess(groupAircraft(rows), now, bufferHours).evidence.map(report => ({
+            aircraftId:report.aircraftId, delay:report.delayMinutes,
+            breach:report.repairs.some(repair => repair.late), severity:report.severity,
+        }));
+        const part = records[1];
+        const earlier = records.map(row => row === part ? { ...row, eta:new Date(now + 3 * 3600000).toISOString() } : row);
+        return { total:records.length, bufferHours, fleet:summarize(records), part:part.partName,
+            alternative:summarize(earlier).find(row => row.aircraftId === part.aircraftId) };
+    }
+
     async function snapshot() {
-        const access = await permissions();
+        // Jira may conceal a project from a user without Browse Projects.
+        // Only project discovery 404s can route to setup, never a search or field API outage.
+        let access;
+        try {
+            access = await permissions();
+        } catch (error) {
+            if (error.status === 404) error.setupStage = 'project';
+            throw error;
+        }
         if (!access?.BROWSE_PROJECTS?.havePermission) throw Object.assign(new Error('MGD requires Browse Projects. Check project access and issue security.'), { status:403 });
         const canCreate = Boolean(access.CREATE_ISSUES?.havePermission);
         const canManage = Boolean(access.ADMINISTER_PROJECTS?.havePermission || access.ADMINISTER?.havePermission);
@@ -238,7 +266,7 @@ function service({ request, permissions, meta, store, create, read, update, buff
         return renew({input,store,snapshot:data,read,update,now:Date.now(),bufferHours});
     }
 
-    return { dashboard, reviewAction, library, getConflict, saveMapping, loadDemo, scenario, reviewRenewal, renewDemo,
+    return { dashboard, sampleWorkspace, reviewAction, library, getConflict, saveMapping, loadDemo, scenario, reviewRenewal, renewDemo,
         preview: async () => preview(await store.get(prefix + '-clock') || Date.now()) };
 }
 

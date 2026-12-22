@@ -278,3 +278,27 @@ test('configured empty synthetic project seeds 24 issues with six fields and no 
     assert.equal(issues.length,24);
     assert.equal(Date.parse(rows.get(keyFor(0,'defect')).deadline),now+8*3600000);
 });
+
+test('only project discovery 404s trigger setup, access errors and outages stay distinct', async () => {
+    for (const status of [404, 403, 401, 503]) {
+        const backend = service({permissions:async () => { throw Object.assign(new Error('Jira'), {status}); }});
+        await assert.rejects(backend.dashboard(), error =>
+            error.status === status && error.setupStage === (status === 404 ? 'project' : undefined));
+    }
+    const permissions = async () => ({BROWSE_PROJECTS:{havePermission:true}});
+    const missing = async () => ({ok:false,status:404});
+    await assert.rejects(service({permissions,request:missing}).dashboard(), {setupStage:'project'});
+    const project = {ok:true,json:async () => ({id:'1',key:'MGD'})};
+    const request = async path => path.endsWith('/MGD') ? project : missing();
+    await assert.rejects(service({permissions,request}).dashboard(), error => error.status === 404 && !error.setupStage);
+    const partial = async path => path.endsWith('/MGD') ? project : {ok:true,json:async () => []};
+    await assert.rejects(service({permissions,request:partial}).dashboard(), {setupStage:'types'});
+});
+
+test('onboarding preview computes the synthetic ETA alternative without Jira or storage', () => {
+    const sample = service({}).sampleWorkspace();
+    assert.equal(sample.total,24);
+    assert.equal(sample.fleet.length,8);
+    const original = sample.fleet.find(row => row.aircraftId === 'VT-MGA');
+    assert.deepEqual([original.delay,original.breach,sample.alternative.delay,sample.alternative.breach],[120,true,0,false]);
+});

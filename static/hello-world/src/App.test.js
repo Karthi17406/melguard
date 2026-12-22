@@ -264,11 +264,64 @@ test('aircraft graph follows validated dependencies and isolates other aircraft'
 });
 
 test('a missing MGD project offers exact setup guidance without writing Jira data',async()=>{
-    loadDashboard.mockRejectedValueOnce(Object.assign(new Error('Missing project'),{status:404}));
+    loadDashboard.mockRejectedValueOnce(Object.assign(new Error('Missing project'),{status:404,setupStage:'project'}));
     await act(async()=>root.render(<App/>));
     await click('.setupGuide summary');
     expect(find('.setupGuide').textContent).toContain('Aircraft ID (text)');
     expect(find('.setupGuide').textContent).toContain('Scheduled Departure');
     expect(find('.setupGuide').textContent).toContain('24 synthetic issues');
-    expect(find('.failure button').textContent).toBe('Retry');
+    expect(find('.setupGuide > button').textContent).toBe('Retry');
+});
+
+test('guided demo setup rechecks partial configuration and requires approval after connecting', async () => {
+    call.mockClear();
+    loadDashboard.mockRejectedValueOnce(Object.assign(new Error('Jira HTTP 404'),{status:404,setupStage:'project'}))
+        .mockRejectedValueOnce(Object.assign(new Error('Missing Aircraft ID'),{setupStage:'fields'}));
+    await act(async()=>root.render(<App/>));
+    expect(find('.welcome').textContent).not.toContain('404');
+    await click('.welcomePaths button');
+    await click('.setupGuide li button');
+    expect(router.open).toHaveBeenCalledWith('/jira/projects');
+    await click('.welcome .tools button');
+    expect(find('.welcome').textContent).toContain('Missing Aircraft ID');
+    expect(find('.setupGuide').open).toBe(true);
+    await click('.welcome .tools button');
+    expect(find('.setupStrip').open).toBe(true);
+    expect(find('.metrics')).toBeTruthy();
+    expect(call).not.toHaveBeenCalled();
+});
+
+test('connecting existing MGD performs only a dashboard read', async () => {
+    call.mockClear();
+    loadDashboard.mockRejectedValueOnce(Object.assign(new Error('Missing project'),{status:404,setupStage:'project'}));
+    await act(async()=>root.render(<App/>));
+    await click('.welcomePaths button:last-child');
+    expect(find('.welcome').textContent).toContain('only to project key MGD');
+    await click('.welcome .tools button');
+    expect(find('.metrics')).toBeTruthy();
+    expect(call).not.toHaveBeenCalled();
+});
+
+test.each([403,503,404])('HTTP %s outside project discovery never suggests project creation', async status => {
+    loadDashboard.mockRejectedValueOnce(Object.assign(new Error('Jira unavailable'),{status}));
+    await act(async()=>root.render(<App/>));
+    expect(find('.welcome')).toBeNull();
+    expect(find('.failure').textContent).toContain(status === 403 ? 'Check Jira access' : 'Unable to load Jira data');
+});
+
+test('verification waits for every demo slot and rechecks on refresh without another write', async () => {
+    const rows = Array.from({length:8}, (_,i) => [{aircraftId:'VT-MG'+i}, {}, {}]);
+    const verified = rows.flatMap(([defect]) => ['defect','part','flight'].map(demoSlot =>
+        ({...defect, demoSlot, verifiedDemo:true, key:defect.aircraftId+demoSlot, type:'Aircraft Defect'})));
+    call.mockReset().mockResolvedValueOnce(rows).mockResolvedValue({created:['a','b','c'],skipped:0});
+    loadDashboard.mockResolvedValueOnce(data)
+        .mockResolvedValueOnce({...data,records:[...verified.slice(1),{...verified[0],demoSlot:'independent'}]})
+        .mockResolvedValueOnce({...data,records:verified});
+    await act(async()=>root.render(<App/>));
+    await click('.demo button');
+    await click('.demo article + .tools button');
+    expect(find('.demo').textContent).toContain('23 of 24 visible');
+    await click('header .primary');
+    expect(find('.demo').textContent).toContain('Workspace verified · 24 synthetic issues visible');
+    expect(call).toHaveBeenCalledTimes(9);
 });

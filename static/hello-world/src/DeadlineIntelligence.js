@@ -135,7 +135,7 @@ function Record({row,now,planner,simulate}) {
             <div data-field="Required part"><Parts row={row} now={now}/></div>
             <div data-field="Repair finish">
                 <Time value={row.completion}/>
-                <small>{row.margin == null ? row.minimumOverrun > 0 ? 'At least '+duration(row.minimumOverrun)+' over' : 'Margin unknown' :
+                <small className={row.margin < 0 || row.minimumOverrun > 0 ? "criticalText" : ""}>{row.margin == null ? row.minimumOverrun > 0 ? 'At least '+duration(row.minimumOverrun)+' over' : 'Margin unknown' :
                     duration(row.margin)+(row.margin < 0 ? ' overrun' : ' margin')}</small>
             </div>
             <div data-field="Flight / aircraft risk">
@@ -159,11 +159,11 @@ export default function DeadlineIntelligence({data,planner,simulate,refresh}) {
     const stale = now-policy.asOf >= policy.staleMs;
     return <section className="deadlinePage">
         <div className="deadlineHeading">
-            <div><h2>MEL Deadline Intelligence</h2>
+            <div><h2>Deadline watch</h2>
                 <small>Local time · {zone} · Snapshot <Time value={policy.asOf}/></small></div>
             <small>{policy.valid ? 'Planning windows · Critical ≤ '+policy.criticalHours+' h · Approaching ≤ '+policy.approachingHours+' h' : 'Invalid warning windows'}</small>
         </div>
-        <small>Planning support only. These warnings cannot establish regulatory MEL compliance, airworthiness or dispatch authorization.</small>
+        <small>Planning only · Check MEL compliance and dispatch authority separately.</small>
         {stale && <div role="alert" className="notice">Stale snapshot. Refresh to verify dates, availability and flight risk.</div>}
         {current.some(r=>r.expired || (r.estimate != null && r.estimate < now) ||
             r.flightExpired) &&

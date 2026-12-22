@@ -32,9 +32,9 @@ export function PlanLibrary({revision,aircraftId,plans,setPlans,changes,setChang
             setBusy(false);
         }
     }
-    return <section className="panel">
+    return <section className="panel library">
         <h2>Alternative plans · {plans.length}/8</h2>
-        <p>Pin the current assumptions, then edit the proposal to compare another option. Saving replaces your private set for this aircraft. Loading replaces pinned plans and recalculates them from Jira.</p>
+        <small>Saving replaces your private set. Loading replaces pins and recalculates from Jira.</small>
         <div className="tools">
             <input aria-label="Alternative name" placeholder="Alternative name" maxLength={120} value={name} onChange={e=>setName(e.target.value)}/>
             <button disabled={busy || pending || !changes.length || plans.length>=8} onClick={()=>{

@@ -32,7 +32,7 @@ export function Empty({ icon, title, children }) {
     return <div className="empty"><Icon name={icon} size={24}/><strong>{title}</strong><div>{children}</div></div>;
 }
 
-const clock = new Intl.DateTimeFormat(undefined, { timeZone: 'UTC', year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' });
+const clock = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', year:'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', timeZoneName:'short' });
 const show = value => typeof value === 'number' || (typeof value === 'string' && value.trim()) ? value : '—';
 const date = value => (typeof value === 'number' ? Number.isFinite(value) : Number.isFinite(timestamp(value))) ? clock.format(new Date(value)) : '—';
 export const tabs = ['Overview', 'Fleet', 'Defects', 'Spare Parts', 'Flight Schedule', 'Maintenance Planner', 'What-If Simulator', 'MEL Deadline Intelligence', 'Conflicts'];
@@ -130,11 +130,28 @@ function Fields({ item, column }) {
     return ['eta','departure','deadline','startAfter'].includes(column.key) ? date(value) : show(value);
 }
 
+// Forecasts belong to the next assessed flight only. Later flights and
+// historical departures must not inherit this aircraft's current delay.
+function delayText(report) {
+    if (report?.delayMinutes == null) return 'Unknown';
+    return (report.readiness == null ? '≥ ' : '')+Math.ceil(report.delayMinutes)+' min';
+}
+
+function Risk({report}) {
+    return <span className={'badge '+(report?.severity || 'UNKNOWN')}>{report?.severity || 'UNKNOWN'}</span>;
+}
+
+function earliestDue(row) {
+    return row.report?.repairs.reduce((first,r)=>Math.min(first,r.deadline ?? Infinity),Infinity) ?? Infinity;
+}
+
 export function Records({ rows, section, compact = false, reports=[] }) {
     const [selected,select] = useState(null);
     const [more,setMore] = useState(false);
     const byAircraft = new Map(reports.map(report=>[report.aircraftId,report]));
     const isDefect = section.type === 'Aircraft Defect';
+    const isFlight = section.type === 'Upcoming Flight';
+    const linkTitle = isDefect ? 'Required parts' : isFlight ? 'Ready / delay' : 'Required by';
     const columns = section.columns.filter(column => column.key !== 'summary');
     const additional = [
         ['deadline','Maintenance deadline'], ['engineer','Engineer'],
@@ -155,10 +172,12 @@ export function Records({ rows, section, compact = false, reports=[] }) {
                 </article>) :
                 <div className="scroll" tabIndex={0} role="region" aria-label={section.title}>
                     <table><thead><tr><th>Issue</th><th>Aircraft ID</th><th>Summary</th>
-                        {visible.map(col => <th key={col.key}>{col.label}</th>)}<th>Status</th></tr></thead>
+                        {visible.map(col => <th key={col.key}>{col.label}</th>)}<th>{linkTitle}</th><th>Aircraft risk</th><th>Status</th></tr></thead>
                         <tbody>{items.map(item => {
                             const assessment = byAircraft.get(item.aircraftId);
                             const repair = isDefect && assessment?.repairs.find(r=>r.key===item.key);
+                            const next = isFlight && assessment?.flight?.key === item.key;
+                            const links = isDefect ? repair?.parts : assessment?.repairs.filter(r=>r.parts?.some(part=>part.key===item.key));
                             return <tr key={item.key} className="recordRow" onClick={e=>{
                                 if (!e.target.closest('a,button')) select(item);
                             }}>
@@ -169,10 +188,14 @@ export function Records({ rows, section, compact = false, reports=[] }) {
                                         {item.summary || item.key}<Icon name="Next" size={13}/>
                                     </button>
                                     {repair && (repair.overdue || repair.late) && <small className="criticalText">{repair.overdue ? 'Overdue' : 'Projected miss'}</small>}
-                                    {assessment && assessment.severity!=='GREEN' && <small>Aircraft · {assessment.severity}</small>}
                                     {more && assessment && <small>{assessment.explanation}</small>}
                                 </td>
                                 {visible.map(col => <td key={col.key} data-label={col.label}><Fields item={item} column={col}/></td>)}
+                                <td data-label={linkTitle}>{isFlight ? next ?
+                                    <>{date(assessment.readiness)}<small>{delayText(assessment)}</small></> : 'Not assessed' :
+                                    links?.length ? links.map(source=><div key={source.key}><Issue item={source}/></div>) :
+                                    repair?.dependencyGap ? 'Missing link' : '—'}</td>
+                                <td data-label="Aircraft risk">{isFlight && !next ? '—' : <Risk report={assessment}/>}</td>
                                 <td data-label="Status">{show(item.status)}</td>
                             </tr>;
                         })}</tbody></table>
@@ -225,6 +248,8 @@ export function Fleet({ fleet, details }) {
     const [selected,select] = useState(null);
     const rows = fleet.filter(row => row.aircraftId.includes(query.trim().toUpperCase()) && (!status || row.state === status))
         .sort((a,b) => {
+            if (sort === 'due') return earliestDue(a)-earliestDue(b);
+            if (sort === 'delay') return (b.report?.delayMinutes ?? -1)-(a.report?.delayMinutes ?? -1);
             if (sort === 'active') return b.active - a.active;
             if (sort === 'departure') return (timestamp(a.departure) || Infinity) - (timestamp(b.departure) || Infinity);
             return a.aircraftId.localeCompare(b.aircraftId, undefined, { numeric:true });
@@ -235,20 +260,23 @@ export function Fleet({ fleet, details }) {
             <select aria-label="Maintenance status" value={status} onChange={e => setStatus(e.target.value)}>
                 <option value="">All statuses</option>{states.map(name => <option key={name}>{name}</option>)}</select>
             <select aria-label="Sort aircraft" value={sort} onChange={e => setSort(e.target.value)}>
-                <option value="aircraftId">ID · A–Z</option><option value="active">Most active defects</option><option value="departure">Earliest departure</option></select>
+                <option value="aircraftId">ID · A–Z</option><option value="active">Most active defects</option><option value="departure">Earliest departure</option><option value="due">Earliest MEL</option><option value="delay">Longest delay</option></select>
         </div>
         {!fleet.length ? <Empty icon="Fleet" title="No aircraft registered">Set Aircraft ID on a visible MGD work item and refresh.</Empty> :
             !rows.length ? <Empty icon="Search" title="No matching aircraft"><button onClick={() => {setQuery('');setStatus('');}}>Clear filters</button></Empty> :
             <Pages rows={rows} key={JSON.stringify([query,status,sort])}>{items =>
                 <div className="scroll" tabIndex={0} role="region" aria-label="Aircraft overview">
-                    <table><thead><tr>{['Aircraft ID','Active defects','Required parts','Next departure','Maintenance status','Scheduling risk','Details'].map(title => <th key={title}>{title}</th>)}</tr></thead>
+                    <table><thead><tr>{['Aircraft ID','Active defects','Required parts','Next departure','First active MEL','Delay','Planning risk','Details'].map(title => <th key={title}>{title}</th>)}</tr></thead>
                         <tbody>{items.map(row => <tr key={row.aircraftId} className="recordRow" onClick={e=>{
                             if (!e.target.closest('a,button')) select(row);
                         }}>
-                            <td data-label="Aircraft ID"><strong>{row.aircraftId}</strong></td><td data-label="Active defects">{row.unknown ? (row.active ? 'At least ' + row.active : 'Unknown') : row.active}</td>
+                            <td data-label="Aircraft ID"><strong>{row.aircraftId}</strong><small>{row.report?.model}</small></td><td data-label="Active defects">{row.unknown ? (row.active ? 'At least ' + row.active : 'Unknown') : row.active}{row.unknown && row.active>0 && <small>Incomplete</small>}</td>
                             <td data-label="Required parts">{row.linked.length ? row.linked.map(part => <div key={part.key}><Issue item={part}/></div>) : '—'}</td>
-                            <td data-label="Next departure">{date(row.departure)}</td><td data-label="Maintenance status"><span className={'badge color'+states.indexOf(row.state)}>{row.state}</span></td>
-                            <td data-label="Scheduling risk">{row.severity || 'Unknown'}</td><td data-label="Details"><button aria-label={'View '+row.aircraftId+' details'} onClick={() => select(row)}>View <Icon name="Next" size={14}/></button></td>
+                            <td data-label="Next departure">{date(row.departure)}</td>
+                            <td data-label="First active MEL">{Number.isFinite(earliestDue(row)) ? date(earliestDue(row)) : row.active ? 'Unknown' : '—'}
+                                {row.report?.repairs.some(r=>r.deadline == null) && <small>Incomplete dates</small>}</td>
+                            <td data-label="Delay">{delayText(row.report)}</td>
+                            <td data-label="Planning risk"><Risk report={row.report}/></td><td data-label="Details"><button aria-label={'View '+row.aircraftId+' details'} onClick={() => select(row)}>View <Icon name="Next" size={14}/></button></td>
                         </tr>)}</tbody></table>
                 </div>}</Pages>}
         {selected && <Drawer row={selected} close={() => select(null)}>{details && details(selected)}</Drawer>}

@@ -161,6 +161,7 @@ async function enrich(records, store) {
             const row = verified[position];
             if (!row) return;
             row.verifiedDemo = true;
+            row.demoSlot = names[position];
             if (receipt.deadline && row.type === 'Aircraft Defect') {
                 // Never mask a malformed Jira value by filling in the demo date.
                 row.demoDeadline = row.deadline == null;

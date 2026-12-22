@@ -321,3 +321,28 @@ test('historical reviews page past filtered results without offering approval',a
     expect(panel.textContent).not.toContain('Accept for planning');
     expect(panel.textContent).not.toContain('Next review page');
 });
+
+test('overview filters visible departures and shows a synchronized readiness window',async()=>{
+    expect(find('.metric.delayed b').textContent).toBe('1');
+    expect(find('.lateSegment')).toBeTruthy();
+    await act(async()=>find('.metric.delayed').click());
+    expect(find('[aria-label="Severity"]').value).toBe('delayed');
+    expect(find('.priorityRow').textContent).toContain('120 min');
+    await click('Fleet');
+    expect(find('[data-label="Delay"]').textContent).toBe('120 min');
+    expect(find('[data-label="First active MEL"]').textContent).toContain('UTC');
+    await click('Flight Schedule');
+    expect(find('[data-label="Ready / delay"]').textContent).toContain('120 min');
+});
+
+test('comparison exposes per-defect MEL minutes alongside both risk labels',async()=>{
+    await click('What-If Simulator');
+    await tick(0);
+    await click('Adjust scenario');
+    await click('-3h');
+    await tick(400);
+    expect(find('.projection').textContent).toContain('MEL breach · MGD-1');
+    expect(find('.projection').textContent).toContain('ETA · MGD-2');
+    expect(find('.projection .RED')).toBeTruthy();
+    expect(find('.projection .AMBER')).toBeTruthy();
+});

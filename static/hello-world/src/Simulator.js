@@ -108,7 +108,7 @@ function Warnings({ title, messages }) {
     </div>;
 }
 
-function Projection({values}) {
+function Projection({values,original,simulated}) {
     if (!values) return null;
     const {before,after,resolved,avoided,earlier,bufferChange} = values;
     const count = n=>n ?? 'Unknown';
@@ -120,10 +120,31 @@ function Projection({values}) {
         ['MEL breaches', 'breaches', delta('breaches'), count],
         ['Conflicts', 'conflicts', delta('conflicts'), count],
     ];
+    // A changed schedule can mask a maintenance deadline miss. Pair each
+    // repair by issue key and show its own overrun even when delay is zero.
+    const parts = report=>new Map(report.repairs.flatMap(r=>r.parts.map(p=>[p.key,p])));
+    const proposedParts = parts(simulated);
+    const breach = r=>r?.completion == null || r.deadline == null ? null : Math.max(0,(r.completion-r.deadline)/60000);
     return <div className="projection">
-        <table><caption>Projected impact · Next departure and recorded deadlines</caption>
+        <table aria-label="Projected operational impact">
             <thead><tr><th>Measure</th><th>Original</th><th>Proposed</th><th>Improvement</th></tr></thead>
-            <tbody>{rows.map(([label,key,value,format])=><tr key={key}>
+            <tbody>
+                <tr><th scope="row">Planning risk</th><td data-label="Original"><Badge level={original.severity}/></td>
+                    <td data-label="Proposed"><Badge level={simulated.severity}/></td><td data-label="Improvement">—</td></tr>
+                {[...parts(original)].map(([key,part])=><tr key={key}>
+                    <th scope="row">ETA · <Issue item={part}/></th>
+                    <td data-label="Original">{date(part.eta)}</td>
+                    <td data-label="Proposed">{date(proposedParts.get(key)?.eta)}</td>
+                    <td data-label="Improvement">—</td></tr>)}
+                {original.repairs.map(r=>{
+                    const a = breach(r);
+                    const b = breach(simulated.repairs.find(item=>item.key===r.key));
+                    const gain = a == null || b == null ? null : a-b;
+                    return <tr key={r.key}><th scope="row">MEL breach · <Issue item={r}/></th>
+                        <td data-label="Original">{minutes(a)}</td><td data-label="Proposed">{minutes(b)}</td>
+                        <td data-label="Improvement" className={gain>0?'gain':gain<0?'loss':''}>{minutes(gain)}{gain<0 && ' · worse'}</td></tr>;
+                })}
+                {rows.map(([label,key,value,format])=><tr key={key}>
                 <th scope="row">{label}</th><td data-label="Original">{format(before[key])}</td>
                 <td data-label="Proposed">{format(after[key])}</td>
                 <td data-label="Improvement" className={value>0?'gain':value<0?'loss':''}>
@@ -142,10 +163,10 @@ function Impact({ result }) {
     const scenarioWarnings = warningMessages(simulated);
     const shared = originalWarnings.filter(text=>scenarioWarnings.includes(text));
     return <section className="panel impact">
-        <div className="tools"><h2>Scenario impact</h2><Badge level={impact.from}/> → <Badge level={impact.to}/>
+        <div className="tools"><h2>Projected impact</h2>
             <button onClick={()=>setCompare(true)}>View comparison</button>
         </div>
-        <Projection values={result.projected}/>
+        <Projection values={result.projected} original={result.original} simulated={simulated}/>
         <div className="impactStats">
             <span>Readiness · {impact.minutesSaved == null ? 'Unknown' : impact.minutesSaved === 0 ? 'Unchanged' : hours(Math.abs(impact.minutesSaved)) + (impact.minutesSaved < 0 ? ' lost' : ' saved')}</span>
             <span>Net delay {impact.delayReduction < 0 ? 'increase' : 'reduction'} · {minutes(impact.delayReduction == null ? null : Math.abs(impact.delayReduction))}</span>
@@ -197,23 +218,29 @@ function Scenario({ baseline, adjusting, proposal, snapshot, revision }) {
         },changes.length ? 400 : 0);
         return () => { current = false; clearTimeout(timer); };
     },[aircraftId,changes,plans,retry,snapshot]);
+    const impactVisible = result && !pending && !error;
     return <>
+        <div className="scenarioSplit" data-adjusting={adjusting}>
         {adjusting && <section className="panel" id="assumptions">
-            <div className="tools"><h2>Planning assumptions · UTC</h2>
+            <div className="tools"><h2>Inputs · UTC</h2>
                 <button onClick={() => setChanges([])}>Reset Scenario</button>
             </div>
             <Assumptions reserve={baseline.resolution?.reserve} report={result?.original || baseline} changes={changes} setChanges={setChanges} now={result?.now || Date.now()}/>
-            <small>Clear an override to restore the Jira value. A revised ETA at or before now assumes immediate availability.</small>
+            <small>Clear to restore Jira values. Past ETAs assume immediate availability.</small>
         </section>}
-        <PlanLibrary revision={revision} aircraftId={aircraftId} plans={plans} setPlans={setPlans} changes={changes} setChanges={setChanges}
-            initialName={proposal?.plan.name} pending={pending || !!error}/>
+        <div className="resultPane" aria-busy={pending}>
         {!adjusting && changes.length > 0 && <small>{changes.length} temporary changes applied</small>}
         {(pending || error) && <Warnings title="Jira snapshot" messages={warningMessages(baseline)}/>}
         {pending && <div role="status">Recalculating both plans…</div>}
         {error && <div role="alert" className="panel">{error} <button onClick={() => setRetry(n=>n+1)}>Retry</button></div>}
         {!result && pending && <div className="skeleton" aria-hidden="true"><div/><div/></div>}
-        {result && !pending && !error && <div className="scenarioResults">
-            <Impact result={result}/><Comparison result={result}/>
+        {impactVisible && <Impact result={result}/>}
+        </div>
+        </div>
+        <PlanLibrary revision={revision} aircraftId={aircraftId} plans={plans} setPlans={setPlans} changes={changes} setChanges={setChanges}
+            initialName={proposal?.plan.name} pending={pending || !!error}/>
+        {impactVisible && <div className="scenarioResults">
+            <Comparison result={result}/>
             <section className="panel planner">
                 <div className="tools"><h2>Maintenance comparison</h2><small>Calculated {date(result.now)}</small></div>
                 <TimeGrid paired now={result.now} rows={result.timelines.map((row,i) => ({...row,report:i ? result.simulated : result.original,plan:i ? 'Simulated' : 'Original'}))
@@ -232,7 +259,7 @@ export default function Simulator({ data, selected, select, proposal }) {
     const current = report || data.evidence[0];
     return <>
         <section className="panel simulationNotice">
-            <div className="tools"><h2>What-If Simulator</h2>
+            <div className="tools"><h2>Scenario aircraft</h2>
                 {current && <select aria-label="Scenario aircraft" value={report?.aircraftId || ""} onChange={e=>select(e.target.value)}>
                     {!report && <option value="">Select visible aircraft</option>}
                     {data.evidence.map(row => <option value={row.aircraftId} key={row.aircraftId}>{row.aircraftId} · {row.model || row.severity}</option>)}
@@ -240,8 +267,7 @@ export default function Simulator({ data, selected, select, proposal }) {
                 {report && <button className="primary" aria-expanded={adjusting} aria-controls="assumptions"
                     onClick={()=>setAdjusting(!adjusting)}>{adjusting ? 'Hide assumptions' : 'Adjust scenario'}</button>}
             </div>
-            <p>Planning simulation only. Results do not constitute aircraft airworthiness certification or dispatch authorization.</p>
-            <small>Save alternatives before leaving this view. Jira records remain unchanged.</small>
+            <small>Planning simulation only · No Jira edits or dispatch authority. Save plans before leaving.</small>
         </section>
         {report ? <Scenario revision={data.revision} snapshot={data.now} proposal={proposal} adjusting={adjusting} key={report.aircraftId} baseline={report}/> : <Empty icon="Fleet" title="No visible aircraft">Check MGD aircraft IDs and refresh.</Empty>}
     </>;

@@ -83,7 +83,8 @@ function findUnique(entries, name, kind) {
     const matches = entries.filter(entry => entry.name === name);
     if (matches.length !== 1) {
         const problem = matches.length ? 'is ambiguous' : 'is unavailable';
-        throw new Error(`Jira ${kind} “${name}” ${problem}. Check the MGD configuration and your Jira access.`);
+        throw Object.assign(new Error(`Jira ${kind} “${name}” ${problem}. Check the MGD configuration and your Jira access.`),
+            { setupStage:kind === 'work type' ? 'types' : 'fields' });
     }
     return matches[0];
 }
@@ -124,10 +125,10 @@ function checkFieldMetadata(data, fields, type) {
         const schema = data.schema?.[id];
         const actualType = schema?.type || jiraSchemaTypes[schema?.custom];
         if (actualType && actualType !== expectedType) {
-            throw new Error(`Verified Jira schema mismatch for “${name}” (${id}) on ${type}: Jira returned ${actualType}; expected ${expectedType}.`);
+            throw Object.assign(new Error(`Verified Jira schema mismatch for “${name}” (${id}) on ${type}: Jira returned ${actualType}; expected ${expectedType}.`), {setupStage:'fields'});
         }
         if (actualName && actualName !== name) {
-            throw new Error(`Jira field ${id} on ${type} has name “${actualName}”; expected “${name}”.`);
+            throw Object.assign(new Error(`Jira field ${id} on ${type} has name “${actualName}”; expected “${name}”.`), {setupStage:'fields'});
         }
         return !actualName || !actualType;
     });
@@ -145,7 +146,7 @@ async function verifyWorkTypeFields(read, project, workTypeId, type, catalog, wa
         const matches = [...new Map(associated.map(item => [item.id, item])).values()];
         if (field.optional && !matches.length) return [];
         if (!matches.length) {
-            throw new Error(`Missing Jira field association on ${type}: ${field.name} (${candidates.map(item => item.id).join(', ') || 'missing or inaccessible'}).`);
+            throw Object.assign(new Error(`Missing Jira field association on ${type}: ${field.name} (${candidates.map(item => item.id).join(', ') || 'missing or inaccessible'}).`), {setupStage:'fields'});
         }
         // Jira can expose a Yes/No or availability choice as a single-select
         // object. Validate its schema first, then read its display value only.
@@ -199,7 +200,10 @@ async function verifyWorkTypeFields(read, project, workTypeId, type, catalog, wa
 
 async function inspectFleet(request, configure) {
     const read = readJira.bind(null, request);
-    const project = await read(`/rest/api/3/project/${projectKey}`, 'verify the MGD project');
+    const project = await read(`/rest/api/3/project/${projectKey}`, 'verify the MGD project').catch(error => {
+        if (error.status === 404) error.setupStage = 'project';
+        throw error;
+    });
     if (project.key !== projectKey || !/^\d+$/.test(project.id)) {
         throw new Error('Jira did not return the expected MGD project.');
     }

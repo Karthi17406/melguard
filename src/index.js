@@ -61,13 +61,14 @@ function register(name, run) {
         try {
             return { data:await run(payload || {},context.accountId) };
         } catch (error) {
-            return { error:error.message || 'MELGuard request failed.', status:error.status };
+            return { error:error.message || 'MELGuard request failed.', status:error.status, setupStage:error.setupStage };
         }
     });
 }
 
 resolver.define('getText', () => 'Hello, world!');
 register('dashboard', operations.dashboard);
+register('sampleWorkspace', operations.sampleWorkspace);
 register('get-conflict', payload => operations.getConflict(payload.aircraftId));
 register('saveMapping', payload => operations.saveMapping(payload.fieldId));
 register('previewDemo', operations.preview);

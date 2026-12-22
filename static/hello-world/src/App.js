@@ -9,25 +9,16 @@ import Planner from './Planner';
 import Simulator from './Simulator';
 import { Appearance, Navigation, useAppearance } from './Workspace';
 import './Workspace.css';
+import './Control.css';
+import Onboarding from './Onboarding';
 
 function Failure({ error, refresh }) {
-    const denied = [401,403,404].includes(error.status);
-    const config = !error.status && /association|ambiguous|mismatch|unavailable|work type|expected MGD/.test(error.message);
+    const denied = [401,403].includes(error.status);
     return <section role="alert" className="panel failure">
-        <Empty icon="Conflicts" title={denied ? 'Check Jira access and project visibility' :
-            config ? 'Check MGD configuration' : 'Unable to load Jira data'}>
+        <Empty icon="Conflicts" title={denied ? 'Check Jira access and project visibility' : 'Unable to load Jira data'}>
             <p>{error.message}</p>
-            {(denied || config || error.status === 400) && <details className="setupGuide">
-                <summary>First visit? Set up the Jira demo</summary>
-                <p>Use an empty test project with key MGD. If MGD already exists, check Browse Projects access before changing anything.</p>
-                <p>Ask a Jira administrator to add these work types and fields to their Create, Edit and View screens. All three need Aircraft ID (text).</p>
-                <ul>
-                    <li><strong>Aircraft Defect</strong> · Repair Duration (Hours) — number</li>
-                    <li><strong>Spare Part</strong> · Part Name — text, Spare Part ETA — date and time</li>
-                    <li><strong>Upcoming Flight</strong> · Flight Number — text, Scheduled Departure — date and time</li>
-                </ul>
-                <p>Retry, then choose Overview → Load Demo Data. Review 24 synthetic issues before approving creation. Requires project or Jira administration and Create Issues.</p>
-            </details>}
+            <p>{denied ? 'Sign in and ask a Jira administrator to verify Browse Projects and issue access in MGD.' :
+                'Check your connection and retry. If this continues, ask your Jira administrator to check the installation.'}</p>
             <button onClick={refresh}>Retry</button>
         </Empty>
     </section>;
@@ -51,6 +42,7 @@ function Diagnostics({ data }) {
 
 function Dashboard({ data, updated, tab, controls }) {
     const model = useMemo(() => summarize(data.records, updated), [data, updated]);
+    const reports = useMemo(()=>new Map(data.evidence.map(r=>[r.aircraftId,r])),[data.evidence]);
     const index = tabs.indexOf(tab) - 2;
     const overview = tab === 'Overview';
     return <>
@@ -59,17 +51,24 @@ function Dashboard({ data, updated, tab, controls }) {
             {data.otherTypes.length ? 'Only other work types are visible in MGD: ' + data.otherTypes.join(', ') :
                 'No visible work items in MGD. Check project contents and issue security in Jira.'}</div>}
         {data.records.some(record => !record.aircraftId) && <div className="notice">Items without a valid Aircraft ID are excluded from fleet totals.</div>}
-        {overview && <Demo config={data.config} {...controls}/>}
+        {overview && <details className="setupStrip" open={controls.demoSetup || !data.records.length || !!data.config.renewal?.pending || !!controls.notice}>
+            <summary>Demo setup{data.config.renewal?.pending ? ' · Renewal incomplete' : !data.records.length ? ' · Project connected' : ''}</summary>
+            <Demo records={data.records} config={data.config} {...controls}/>
+        </details>}
         {(overview || tab === 'Conflicts') && <Priority simulate={controls.simulate} data={data} fleet={model.fleet} overview={overview}/>}
         {tab === 'MEL Deadline Intelligence' && data.deadlines &&
             <DeadlineIntelligence data={data} planner={controls.planner} simulate={controls.simulate} refresh={controls.refresh}/>}
         {tab === 'Maintenance Planner' && <Planner initialAircraft={controls.planningId} data={data} model={model} simulate={controls.simulate}/>}
         {tab === 'What-If Simulator' && <Simulator proposal={controls.proposal} data={data} selected={controls.aircraft} select={controls.setAircraft}/>}
-        {overview && <Analytics model={model}/>}
-        {tab === 'Fleet' && <Fleet fleet={model.fleet.map(row => ({ ...row, severity:data.evidence.find(item => item.aircraftId === row.aircraftId)?.severity }))}
-            details={row => <Evidence simulate={controls.simulate} report={data.evidence.find(item => item.aircraftId === row.aircraftId)}/>}/>}
+        {overview && <details className="secondary"><summary>Fleet breakdown</summary><Analytics model={model}/></details>}
+        {tab === 'Fleet' && <Fleet fleet={model.fleet.map(row => ({ ...row, report:reports.get(row.aircraftId) }))}
+            details={row => <Evidence simulate={controls.simulate} report={reports.get(row.aircraftId)}/>}/>}
         {index >= 0 && index < sections.length && <Records reports={data.evidence} rows={model.groups[index]} section={sections[index]}/>}
         <Diagnostics data={data}/>
+        {overview && <details className="secondary"><summary>Ask Rovo</summary>
+            <p>In Jira Chat → Agents, select MELGuard Maintenance Assistant if available.</p>
+            <p>“Which deadlines are at risk?” · “Which parts are blocking this repair?”</p>
+        </details>}
         <small>Maintenance planning only. Scheduling data does not establish airworthiness.</small>
     </>;
 }
@@ -98,6 +97,7 @@ export default function App() {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
 
+    const [setupPath, chooseSetup] = useState('');
     const flight = useRef(false);
     const [interval,setIntervalMinutes] = useState(0);
     const [aged,setAged] = useState(false);
@@ -119,7 +119,16 @@ export default function App() {
             });
             // A failed request must leave the last successful timestamp intact.
             setUpdated(result.now);
+            return result;
         } catch (failure) {
+            if (failure?.setupStage) {
+                navigate('Overview');
+                setNotice('');
+                setData(null);
+                setProposal(null);
+                setAircraft('');
+                setPlanningId('');
+            }
             // Permission or configuration failures must never expose cached records.
             if ((failure?.status && failure.status < 500 && failure.status !== 429) ||
                 /permission|access|forbidden|visibility|association|ambiguous|sign in/i.test(failure?.message || '')) setData(null);
@@ -166,6 +175,10 @@ export default function App() {
         };
     },[interval,busy,data,refresh]);
 
+    if (!data && error?.setupStage) return <main className="mg" data-mode={appearance.mode}>
+        <Onboarding error={error} refresh={refresh} loading={loading} path={setupPath} choose={chooseSetup}/>
+    </main>;
+
     return <main className="mg" data-mode={appearance.mode} data-compact={compact}>
         <header>
             <button className="railToggle" aria-label={compact ? 'Expand sidebar' : 'Collapse sidebar'}
@@ -174,8 +187,9 @@ export default function App() {
                 <path d="M20 2 37 8v13q0 12-17 21Q3 33 3 21V8Z" fill="#2563EB"/>
                 <g transform="translate(8 8)" color="white"><Icon name="Fleet" size={24}/></g>
             </svg></div>
-            <div><h1>MELGuard</h1><small>Maintenance intelligence</small></div>
-            <div className="project">Project <b>MGD</b></div>
+            <strong className="brand">MELGuard</strong>
+            <h1>{tab === 'MEL Deadline Intelligence' ? 'MEL deadlines' : tab}</h1>
+            <div className="project"><b>MGD</b>{data?.records.some(r=>r.verifiedDemo) && <span> · Demo data present</span>}</div>
             <div className="connection" role="status">
                 <span className={loading ? 'loading' : error ? 'failed' : 'connected'}>
                     {loading ? (data ? 'Refreshing' : 'Checking Jira') : error ? 'Refresh failed' : 'Jira connected'}
@@ -196,7 +210,7 @@ export default function App() {
             {!data && loading ? <div className="skeleton" aria-hidden="true">{Array.from({length:6}, (_,i) => <div key={i}/>)}</div> :
                 !data && error ? <Failure error={error} refresh={refresh}/> :
                 <JiraSite.Provider value={site}>
-                    <Dashboard key={tab === 'What-If Simulator' ? tab : data.now} data={data} tab={tab} controls={{busy,setBusy,notice,setNotice,refresh,planner,planningId,simulate,aircraft,proposal,setAircraft:id=>{setProposal(null);setAircraft(id);}}} updated={updated}/>
+                    <Dashboard key={tab === 'What-If Simulator' ? tab : data.now} data={data} tab={tab} controls={{demoSetup:setupPath === 'demo',busy,setBusy,notice,setNotice,refresh,planner,planningId,simulate,aircraft,proposal,setAircraft:id=>{setProposal(null);setAircraft(id);}}} updated={updated}/>
                 </JiraSite.Provider>}
         </div>
         </div>

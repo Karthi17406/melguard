@@ -23,9 +23,10 @@ export default function ContextGraph({report,simulate}) {
                 {repairs.map(r=>{
                     const conflict = r.late || r.overdue || (flight && r.earliestCompletion > flight.departure);
                     const breach = r.completion != null && r.deadline != null ?
-                        Math.max(0,(r.completion-r.deadline)/60000).toFixed(1)+' min past deadline' : 'Deadline impact unknown';
+                        r.completion > r.deadline ? Math.ceil((r.completion-r.deadline)/60000)+' min past deadline' :
+                            Math.floor((r.deadline-r.completion)/60000)+' min margin' : 'Deadline impact unknown';
                     return <Node key={r.key} label="Defect" item={r} detail={r.summary} risk={conflict}>
-                        <Node label={'Repair → '+date(r.completion)} detail={'Starts '+date(r.start)+' · '+(r.duration ?? 'Unknown')+' h'} risk={conflict}/>
+                        <Node label={'Repair · '+(r.duration == null ? 'Duration unknown' : r.duration+' h')+' → '+date(r.completion)} detail={'Starts '+date(r.start)} risk={conflict}/>
                         {r.parts.map(p=>{
                             const blocking = !p.available && p.eta != null && p.eta === r.start;
                             return <Node key={p.key} item={p} risk={blocking && conflict}

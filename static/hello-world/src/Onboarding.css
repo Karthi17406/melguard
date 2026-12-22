@@ -1,0 +1,17 @@
+.mg .welcome.panel {
+    box-sizing:border-box; width:min(760px, 94%); margin:clamp(16px, 5vw, 60px) auto;
+    padding:clamp(16px, 4vw, 36px); border-top:4px solid var(--accent); line-height:1.55;
+}
+.mg .welcome > strong { color:var(--accent); }
+.mg .welcome h1 { font-size:26px; letter-spacing:-.6px; margin:8px 0; }
+.mg .welcome h2 { margin:18px 0 8px; }
+.mg .welcome p { margin:8px 0 12px; }
+.mg .welcomePaths { display:flex; flex-wrap:wrap; gap:10px; margin:20px 0; }
+.mg .welcomePaths button { min-height:40px; flex:1 1 230px; white-space:normal; }
+.mg .welcomePaths [aria-pressed=true] { outline:2px solid var(--focus); outline-offset:2px; }
+.mg .welcome .tools { margin:20px 0 12px; flex-wrap:wrap; }
+.mg .welcomeSample { background:var(--sidebar); padding:16px; border-radius:var(--radius); }
+.mg .welcome .setupGuide { border-top:var(--rule); padding-top:14px; }
+.mg .welcome ol { padding-left:20px; }
+.mg .welcome li { margin:16px 0; }
+.mg .welcome li button { margin-bottom:4px; }

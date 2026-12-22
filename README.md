@@ -6,7 +6,7 @@ A hydraulic pump arrives in six hours. The repair takes three. Departure is in s
 
 MELGuard brings the defect, required part, flight and deadline into one timeline. In this example, maintenance finishes two hours after departure and one hour past the deadline. Moving the flight alone leaves the maintenance problem unresolved.
 
-[Architecture](#architecture) · [Development setup](#development-setup) · [Demo script](docs/demo-script.md) · [Acceptance and submission](docs/submission.md) · [Release report](docs/release.md)
+[Judge installation and instant demo](docs/acceptance.md) · [Architecture](#architecture) · [Development setup](#development-setup) · [Demo script](docs/demo-script.md) · [Acceptance and submission](docs/submission.md) · [Release report](docs/release.md)
 
 ## The problem
 
